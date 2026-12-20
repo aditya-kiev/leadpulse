@@ -121,6 +121,8 @@ async def login(payload: LoginIn, session: AsyncSession = Depends(get_session)):
 
 @router.post("/register", response_model=RegisterOut, dependencies=[Depends(rate_limit_register)])
 async def register(payload: RegisterIn, session: AsyncSession = Depends(get_session)):
+    if not settings.allow_public_registration:
+        raise HTTPException(403, "Public registration is disabled")
     existing = await get_user_by_email(session, payload.email)
     if existing:
         raise HTTPException(status_code=409, detail="Email already registered")

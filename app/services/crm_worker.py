@@ -81,6 +81,7 @@ async def run_worker():
     try:
         while not stopping.is_set():
             try:
+                await r.set("crm:heartbeat", "1", ex=180)
                 item = await reader.brpop(queue, timeout=60)
                 if item:
                     try:

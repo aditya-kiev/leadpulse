@@ -59,6 +59,10 @@ class Settings(BaseSettings):
 
     # Multi-tenancy & auth
     auth_enabled: bool = False
+    allow_public_registration: bool = False
+    max_message_length: int = 2000
+    max_body_bytes: int = 65536
+    session_rpm_limit: int = 20
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_ttl_minutes: int = 30

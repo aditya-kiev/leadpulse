@@ -136,8 +136,8 @@ class ConversationMemory:
 
                     await sync_callback(tenant_id, session_id, state)
                 logger.debug("save_state OK session=%s", session_id)
-        except Exception as e:
-            logger.warning("save_state failed session=%s: %s", session_id, str(e))
+        except Exception:
+            logger.warning("save_state failed")
             raise
 
     async def load_state(self, session_id: str, tenant_id: UUID | None = None) -> dict | None:

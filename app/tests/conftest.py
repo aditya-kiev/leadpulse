@@ -35,6 +35,7 @@ def mock_db_session(request):
     with patch("app.database.session.async_session_factory") as factory:
         session = MagicMock(spec=AsyncSession)
         session.execute.return_value = MagicMock()
+        session.execute.return_value.first.return_value = None
         factory.return_value.__aenter__.return_value = session
         yield
 
@@ -89,3 +90,20 @@ def reset_graph_module_caches():
     _reset()
     yield
     _reset()
+
+
+@pytest.fixture
+async def webhook_db(monkeypatch):
+    """Supply the memory service with an engine owned by this test event loop."""
+    import os
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+
+    engine = create_async_engine(os.environ["TEST_DATABASE_URL"], hide_parameters=True)
+    monkeypatch.setattr(
+        "app.services.memory.async_session_factory",
+        async_sessionmaker(engine, expire_on_commit=False),
+    )
+    try:
+        yield
+    finally:
+        await engine.dispose()

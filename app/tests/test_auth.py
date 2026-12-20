@@ -16,7 +16,7 @@ from app.services.auth import (
 
 
 @pytest.fixture
-async def client():
+async def client(webhook_db):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
@@ -659,3 +659,10 @@ class TestRegisterRealDB:
             assert slugs[1] == f"{base}-2"
         finally:
             await self._cleanup(pg_session_factory, user_ids=user_ids, org_ids=org_ids)
+
+
+@pytest.fixture(autouse=True)
+def enable_registration_for_signup_contract(monkeypatch):
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "allow_public_registration", True)

@@ -20,3 +20,10 @@ __pycache__
 htmlcov
 dist
 build
+
+.env.*
+.ruff_cache
+**/.env*
+**/__pycache__
+docs/eval/results
+docs/receipts

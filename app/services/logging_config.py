@@ -30,6 +30,9 @@ _REDACT_PATTERNS = [
     re.compile(r"\bBearer\s+[A-Za-z0-9._~+/=-]+", re.I),
     re.compile(r"\b[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{20,}\b"),
     re.compile(r"(://[^:@/\s]*:)([^@\s]+)(@)"),
+    re.compile(r"[^\s<>@]+@[^\s<>@]+"),
+    re.compile(r"(?<!\w)\+?(?:\d[ ().-]{0,3}){9,14}\d(?!\w)"),
+    re.compile(r"(?i)[?&]k=[^&\s]+"),
 ]
 
 _REDACTED = "[REDACTED]"
