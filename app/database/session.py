@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 engine = create_async_engine(
-    settings.database_url, echo=settings.debug, pool_size=10, max_overflow=20
+    settings.database_url, echo=settings.debug, hide_parameters=True, pool_size=10, max_overflow=20
 )
 logger.info("DB: engine created url=%s echo=%s", redact(settings.database_url), settings.debug)
 

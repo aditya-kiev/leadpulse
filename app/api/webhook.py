@@ -1,4 +1,9 @@
 import uuid
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from app.database.session import get_session
+from app.database.crud import store_callback, UnknownSession, CallbackConflict
+from app.models.schemas import CallbackIn, CallbackReceipt
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -142,3 +147,31 @@ async def handle_message(
                 "message": "The AI service is temporarily unavailable.",
             },
         ) from e
+
+
+@router.post("/callback", response_model=CallbackReceipt)
+async def callback(
+    request: Request,
+    _auth: tuple = Depends(authenticate_request),
+    _rate: None = Depends(rate_limit_webhook),
+    db: AsyncSession = Depends(get_session),
+):
+    tenant = _resolve_tenant_id(request)
+    if not tenant or not request.headers.get("X-Widget-Key"):
+        raise HTTPException(401, "Widget authentication required")
+    try:
+        # Avoid echoing PII in FastAPI's default validation response.
+        payload = CallbackIn.model_validate_json(await request.body())
+    except ValueError:
+        raise HTTPException(422, "Invalid request or missing consent") from None
+    try:
+        row = await store_callback(db, tenant, payload)
+        receipt = CallbackReceipt(request_id=row.request_id)
+        await db.commit()
+    except UnknownSession:
+        raise HTTPException(404, "Session not found") from None
+    except CallbackConflict:
+        raise HTTPException(409, "Request ID already used") from None
+    except SQLAlchemyError:
+        raise HTTPException(503, "Request could not be saved") from None
+    return receipt
