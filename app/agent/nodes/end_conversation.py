@@ -4,6 +4,7 @@ from uuid import UUID
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 
+from app.agent.tools.calendar import verified_booking
 from app.agent.prompts.templates import get_prompts
 from app.agent.state import AgentState
 from app.agent.nodes.helpers import log_fingerprint, safe_text
@@ -35,6 +36,12 @@ def create_end_conversation_node(model: ChatGoogleGenerativeAI):
             state.get("lead_status"),
         )
 
+        confirmed = verified_booking(state.get("meeting_status"), state.get("provider_event_id"))
+        state = {
+            **state,
+            "booking_confirmed": confirmed,
+            "meeting_time": state.get("meeting_time") if confirmed else None,
+        }
         lead_data = {
             k: state.get(k)
             for k in [

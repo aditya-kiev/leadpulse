@@ -515,10 +515,8 @@ async def test_meeting_booking_first_entry_no_fallback_on_stray_keyword():
 
 
 @pytest.mark.asyncio
-async def test_meeting_booking_reentry_confirms_with_generic_keyword():
-    """When current_node WAS already 'meeting_booking' (slots proposed on a
-    prior turn), a generic affirmative reply without an exact slot label
-    should fall back to slots[0] and confirm the booking."""
+async def test_meeting_booking_reentry_requires_provider_evidence():
+    """A generic acknowledgment is not an external reservation."""
     from unittest.mock import AsyncMock, MagicMock, patch
     from langchain_core.messages import HumanMessage
     from app.agent.nodes.meeting_booking import create_meeting_booking_node
@@ -559,13 +557,9 @@ async def test_meeting_booking_reentry_confirms_with_generic_keyword():
         node = create_meeting_booking_node(mock_model)
         result = await node(state)
 
-    assert result.get("booking_confirmed") is True, (
-        f"Re-entry with generic 'sure, that works' must confirm, "
-        f"got booking_confirmed={result.get('booking_confirmed')!r}"
-    )
-    assert result.get("meeting_time") == "2026-07-21T10:00:00", (
-        f"meeting_time should default to first slot, got {result.get('meeting_time')!r}"
-    )
+    assert result["booking_confirmed"] is False
+    assert result["meeting_time"] is None
+    assert result["meeting_status"] == "requested"
 
 
 @pytest.mark.asyncio

@@ -59,6 +59,14 @@ async def update_conversation(
         tenant_id,
         list(kwargs.keys()),
     )
+    if "meeting_status" in kwargs:
+        # An overlapping chat save cannot overwrite a provider confirmation.
+        from sqlalchemy import case
+
+        kwargs["meeting_status"] = case(
+            (LeadConversation.provider_event_id.is_not(None), LeadConversation.meeting_status),
+            else_=kwargs["meeting_status"],
+        )
     stmt = (
         update(LeadConversation)
         .where(LeadConversation.session_id == session_id)

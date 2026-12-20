@@ -11,7 +11,7 @@ from app.config.settings import settings
 
 async def test_stub_get_available_slots():
     """Without Calendly credentials, returns generated weekday slots."""
-    with patch.object(settings, "calendly_api_key", ""):
+    with patch.object(settings, "demo_mode", True), patch.object(settings, "calendly_api_key", ""):
         slots = await get_available_slots(days_ahead=3)
 
     assert len(slots) > 0
@@ -23,6 +23,7 @@ async def test_stub_get_available_slots():
 async def test_stub_create_scheduling_link():
     """Without Calendly credentials, returns a stub link."""
     with (
+        patch.object(settings, "demo_mode", True),
         patch.object(settings, "calendly_api_key", ""),
         patch.object(settings, "calendly_event_type_uri", ""),
     ):
@@ -35,6 +36,7 @@ async def test_stub_create_scheduling_link():
 async def test_stub_check_booking_status():
     """Without Calendly credentials, returns status from in-memory store."""
     with (
+        patch.object(settings, "demo_mode", True),
         patch.object(settings, "calendly_api_key", ""),
         patch.object(settings, "calendly_user_uri", ""),
     ):
@@ -111,7 +113,7 @@ async def test_calendly_create_scheduling_link():
 
 
 async def test_calendly_get_available_slots_fallback_on_error():
-    """On API error, falls back to stub slots."""
+    """Only demo mode can show illustrative slots on API error."""
     mock_client = MagicMock()
     mock_client.get = AsyncMock(side_effect=Exception("API down"))
 
@@ -124,6 +126,7 @@ async def test_calendly_get_available_slots_fallback_on_error():
         patch.object(
             settings, "calendly_event_type_uri", "https://api.calendly.com/event_types/UUID123"
         ),
+        patch.object(settings, "demo_mode", True),
         patch("app.agent.tools.calendar.httpx.AsyncClient", return_value=mock_cm),
     ):
         slots = await get_available_slots(days_ahead=5)

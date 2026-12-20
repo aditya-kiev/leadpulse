@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
+from app.agent.tools.calendar import verified_booking
 from app.database.crud import get_conversation, update_conversation, create_conversation
 from app.database.session import async_session_factory
 from app.services.redis import (
@@ -75,8 +76,12 @@ class ConversationMemory:
                     lead_status=state.get("lead_status"),
                     lead_intent=state.get("lead_intent"),
                     lead_type=state.get("lead_type"),
-                    booking_confirmed=state.get("booking_confirmed", False),
-                    meeting_time=_coerce_meeting_time(state.get("meeting_time")),
+                    **(
+                        {"meeting_status": state["meeting_status"]}
+                        if state.get("meeting_status") in ("requested", "demo_only")
+                        and not (existing and existing.booking_confirmed)
+                        else {}
+                    ),
                     conversation_history=state.get("conversation_history"),
                     conversation_stage=state.get("conversation_stage"),
                     current_node=state.get("current_node"),
@@ -111,8 +116,15 @@ class ConversationMemory:
                     "lead_status": lead.lead_status,
                     "lead_intent": lead.lead_intent,
                     "lead_type": lead.lead_type,
-                    "booking_confirmed": lead.booking_confirmed,
-                    "meeting_time": lead.meeting_time.isoformat() if lead.meeting_time else None,
+                    "meeting_status": lead.meeting_status,
+                    "provider_event_id": lead.provider_event_id,
+                    "booking_confirmed": verified_booking(
+                        lead.meeting_status, lead.provider_event_id
+                    ),
+                    "meeting_time": lead.meeting_time.isoformat()
+                    if lead.meeting_time
+                    and verified_booking(lead.meeting_status, lead.provider_event_id)
+                    else None,
                     "conversation_history": lead.conversation_history or [],
                     "conversation_stage": lead.conversation_stage,
                     "current_node": lead.current_node,

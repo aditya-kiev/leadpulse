@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy import select, func
 
+from app.agent.tools.calendar import verified_booking
 from app.database.models import LeadConversation, UsageLog
 from app.database.session import async_session_factory
 
@@ -68,7 +69,7 @@ async def compute_org_metrics(
     hot = [c for c in conversations if c.lead_status == "hot"]
     warm = [c for c in conversations if c.lead_status == "warm"]
     cold = [c for c in conversations if c.lead_status == "cold"]
-    booked = [c for c in conversations if c.booking_confirmed]
+    booked = [c for c in conversations if verified_booking(c.meeting_status, c.provider_event_id)]
     escalated = [c for c in conversations if c.human_escalated]
     scored = [c for c in conversations if c.qualification_score is not None]
 

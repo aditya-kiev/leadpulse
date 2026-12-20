@@ -16,6 +16,8 @@ _STUB_SLOTS_CACHE: list[dict] | None = None
 
 
 def _stub_get_available_slots(days_ahead: int) -> list[dict]:
+    if not settings.demo_mode:
+        return []
     global _STUB_SLOTS_CACHE
     now = datetime.now(timezone.utc)
     slots = []
@@ -27,6 +29,7 @@ def _stub_get_available_slots(days_ahead: int) -> list[dict]:
             slot_time = day.replace(hour=hour, minute=0, second=0, microsecond=0)
             slots.append(
                 {
+                    "meeting_status": "demo_only",
                     "datetime": slot_time.isoformat(),
                     "label": slot_time.strftime("%A, %B %d at %I:%M %p UTC"),
                 }
@@ -98,16 +101,23 @@ async def create_single_use_scheduling_link(event_type_uri: str | None = None) -
     """Create a Calendly single-use scheduling link.
 
     Returns a dict with ``booking_url``, ``owner`` and ``status``.
-    Falls back to a stub when no Calendly API key is configured.
+    Stub links require explicit demo mode.
     """
     uri = event_type_uri or settings.calendly_event_type_uri
 
     if not settings.calendly_api_key or not uri:
+        if not settings.demo_mode:
+            return {"status": "unavailable", "booking_url": None}
         booking_id = f"stub-{len(_INVITATION_STORE)}"
         stub_url = f"https://calendly.com/fake-booking/{booking_id}"
         _INVITATION_STORE[booking_id] = {"url": stub_url, "status": "stub"}
         logger.debug("calendly stub: link=%s", stub_url)
-        return {"booking_url": stub_url, "owner": "stub", "status": "stub"}
+        return {
+            "meeting_status": "demo_only",
+            "booking_url": stub_url,
+            "owner": "stub",
+            "status": "stub",
+        }
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -131,10 +141,17 @@ async def create_single_use_scheduling_link(event_type_uri: str | None = None) -
 
     except Exception as e:
         logger.warning("calendly scheduling link error: %s", e)
+        if not settings.demo_mode:
+            return {"status": "unavailable", "booking_url": None}
         booking_id = f"stub-{len(_INVITATION_STORE)}"
         stub_url = f"https://calendly.com/fake-booking/{booking_id}"
         _INVITATION_STORE[booking_id] = {"url": stub_url, "status": "stub-fallback"}
-        return {"booking_url": stub_url, "owner": "stub", "status": "stub-fallback"}
+        return {
+            "meeting_status": "demo_only",
+            "booking_url": stub_url,
+            "owner": "stub",
+            "status": "stub-fallback",
+        }
 
 
 async def check_booking_status(session_id: str) -> dict:
@@ -144,7 +161,7 @@ async def check_booking_status(session_id: str) -> dict:
     Falls back to the in-memory stub when no API key is configured.
     """
     if not settings.calendly_api_key or not settings.calendly_user_uri:
-        entry = _INVITATION_STORE.get(session_id, {})
+        entry = _INVITATION_STORE.get(session_id, {}) if settings.demo_mode else {}
         return {
             "status": entry.get("status", "unknown"),
             "booking_url": entry.get("url"),
@@ -184,3 +201,46 @@ async def get_available_slots(days_ahead: int = 14) -> list[dict]:
     if settings.calendly_api_key:
         return await _calendly_get_available_slots(days_ahead)
     return _stub_get_available_slots(days_ahead)
+
+
+def verified_booking(status, event_id) -> bool:
+    return status == "confirmed_external" and isinstance(event_id, str) and bool(event_id.strip())
+
+
+async def record_external_event(session_id, tenant_id, provider):
+    """Trusted adapter only. Never call from chat or accept an event ID from a widget."""
+    if not settings.calendly_enabled or settings.demo_mode:
+        return False
+    from sqlalchemy import update
+    from app.database.models import LeadConversation
+    from app.database.session import async_session_factory
+    from app.services.redis import invalidate_session_cache
+    from app.services.memory import _coerce_meeting_time
+
+    try:
+        event = await provider.confirmed_event(tenant_id, session_id)
+    except (httpx.HTTPError, TimeoutError):
+        return False
+    if not isinstance(event, dict) or not verified_booking("confirmed_external", event.get("id")):
+        return False
+    when = _coerce_meeting_time(event.get("start_time"))
+    if when is None:
+        return False
+    async with async_session_factory.begin() as db:
+        result = await db.execute(
+            update(LeadConversation)
+            .where(
+                LeadConversation.session_id == session_id,
+                LeadConversation.tenant_id == tenant_id,
+                LeadConversation.booking_confirmed.is_(False),
+                LeadConversation.provider_event_id.is_(None),
+            )
+            .values(
+                meeting_status="confirmed_external",
+                provider_event_id=event["id"].strip(),
+                meeting_time=when,
+                booking_confirmed=True,
+            )
+        )
+    await invalidate_session_cache(session_id, tenant_id)
+    return result.rowcount == 1
