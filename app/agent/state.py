@@ -22,6 +22,12 @@ class AgentState(TypedDict):
     lead_name: str | None
     company_name: str | None
     industry: str | None
+    budget_original: str | None
+    score_breakdown: dict | None
+    needs_human_context: bool | None
+    negative_turns: int | None
+    language_notice: bool | None
+    guardrail_violations: int | None
     budget: float | None
     timeline: str | None
     problem_statement: str | None
@@ -67,6 +73,12 @@ def get_initial_state(
         "lead_name": None,
         "company_name": None,
         "industry": None,
+        "budget_original": None,
+        "score_breakdown": None,
+        "needs_human_context": False,
+        "negative_turns": 0,
+        "language_notice": False,
+        "guardrail_violations": 0,
         "budget": None,
         "timeline": None,
         "problem_statement": None,

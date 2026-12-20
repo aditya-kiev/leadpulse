@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import CheckConstraint, UniqueConstraint, Index, func
-from sqlalchemy import String, Text, Float, Boolean, DateTime, JSON, ForeignKey
+from sqlalchemy import Integer, String, Text, Float, Boolean, DateTime, JSON, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.dialects.postgresql import UUID
 
@@ -113,6 +113,12 @@ class LeadConversation(Base):
     lead_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    budget_original: Mapped[str | None] = mapped_column(Text, nullable=True)
+    score_breakdown: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    needs_human_context: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    negative_turns: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    language_notice: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    guardrail_violations: Mapped[int | None] = mapped_column(Integer, nullable=True)
     budget: Mapped[float | None] = mapped_column(Float, nullable=True)
     timeline: Mapped[str | None] = mapped_column(String(255), nullable=True)
     problem_statement: Mapped[str | None] = mapped_column(Text, nullable=True)

@@ -55,6 +55,9 @@ class MessageOut(BaseModel):
 
 
 class ConversationHistoryOut(BaseModel):
+    score_breakdown: dict | None = None
+    needs_human_context: bool | None = None
+    budget_original: str | None = None
     session_id: str
     lead_name: str | None = None
     company_name: str | None = None
