@@ -12,7 +12,13 @@ class Settings(BaseSettings):
     redis_url: str | None = None
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_input_per_million: float = 0.30
+    gemini_output_per_million: float = 2.50
+    llm_provider: str = "gemini"
+    daily_message_cap: int = 500
+    daily_llm_call_cap: int = 1000
+    platform_daily_llm_call_cap: int = 2000
     gemini_temperature: float = 0.1
     gemini_timeout: float = 30.0
     gemini_rpm_limit: int = 10

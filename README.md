@@ -280,3 +280,5 @@ pattern (see `app/tests/test_password_reset.py`,
 ## Callback export and retries
 
 Org admins can download their consented requests at GET /leads/export.csv and inspect GET /leads/integrations. The CRM worker waits up to 60 seconds per empty BRPOP (about 43,200 idle pops per 30 days). The fifth failed attempt goes to the restricted Redis list crm:push:queue:dead. Review receipts before replay. BRPOP is destructive, so reconcile against durable lead records after abrupt termination.
+
+Free Gemini is for synthetic demos only. Use a paid project before processing real lead data. See [costs and limits](docs/LLM_COSTS.md).

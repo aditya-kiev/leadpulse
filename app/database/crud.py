@@ -228,6 +228,7 @@ async def log_usage(
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
     total_tokens: int = 0,
+    llm_calls: int = 0,
     estimated_cost: float | None = None,
 ) -> UsageLog:
     async with async_session_factory() as session:
@@ -238,6 +239,7 @@ async def log_usage(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
+            llm_calls=llm_calls,
             estimated_cost=estimated_cost,
         )
         session.add(log)
@@ -362,3 +364,13 @@ async def store_callback(db: AsyncSession, tenant_id: UUID, payload: CallbackIn)
         if any(getattr(row, k) != v for k, v in values.items()):
             raise CallbackConflict
     return row
+
+
+async def conversation_usage(db, tenant_id, session_id):
+    from sqlalchemy import func
+
+    columns = ("llm_calls", "prompt_tokens", "completion_tokens", "total_tokens", "estimated_cost")
+    stmt = select(
+        *(func.coalesce(func.sum(getattr(UsageLog, name)), 0).label(name) for name in columns)
+    ).where(UsageLog.organization_id == tenant_id, UsageLog.session_id == session_id)
+    return dict((await db.execute(stmt)).mappings().one())

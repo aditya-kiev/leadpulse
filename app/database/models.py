@@ -10,6 +10,8 @@ from app.database.session import Base
 
 
 class Organization(Base):
+    daily_message_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    daily_llm_call_cap: Mapped[int | None] = mapped_column(Integer, nullable=True)
     __tablename__ = "organizations"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -160,6 +162,7 @@ class PushLog(Base):
 
 
 class UsageLog(Base):
+    llm_calls: Mapped[int | None] = mapped_column(Integer, nullable=True)
     __tablename__ = "usage_logs"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
