@@ -203,3 +203,99 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
         }
 
     return info_collection_node
+
+
+# Contact turns are consumed before model construction. Never include the raw
+# turn in the history or let a generated answer stand in for explicit consent.
+_CONTACT_EMAIL = re.compile(r"[^\s<>@]+@[^\s<>@]+")
+_CONTACT_PHONE = re.compile(r"(?<!\w)\+?[0-9][0-9 ().-]{6,}[0-9](?!\w)")
+
+
+def contact_reply(state, text):
+    state["conversation_history"] = [
+        *state.get("conversation_history", []),
+        {"role": "assistant", "content": text},
+    ]
+    state["messages"] = []
+    state["next_action"] = state.get("contact_step")
+    return state
+
+
+def contact_turn(state, message):
+    from email_validator import validate_email, EmailNotValidError
+
+    if not state.get("tenant_id"):
+        return None
+    stage = state.get("contact_step")
+    clean = message.strip().lower().rstrip(".!")
+    if stage == "done":
+        return contact_reply(
+            state,
+            "Your request is already on file."
+            if state.get("contact_permission")
+            else "Please use the contact page on our website.",
+        )
+    email = _CONTACT_EMAIL.search(message)
+    phone = _CONTACT_PHONE.search(message)
+    offered = state.get("meeting_status") == "requested"
+    if not (stage or offered or "@" in message or phone):
+        return None
+    if clean in {"no", "no thanks", "no thank you", "stop", "unsubscribe", "do not book", "cancel"}:
+        state.update(
+            contact_permission=False,
+            contact_step="done",
+            contact_email=None,
+            contact_phone=None,
+            current_node="end",
+        )
+        return contact_reply(
+            state, "Understood. Please use the contact page on our website if you need help."
+        )
+    if (
+        stage == "permission"
+        and clean in {"yes", "yes please", "i agree"}
+        and state.get("contact_email")
+    ):
+        state.update(contact_permission=True, contact_step="done", current_node="end")
+        return contact_reply(state, "Thank you for agreeing to an email reply.")
+    if phone:
+        number = re.sub(r"\D", "", phone.group())
+        if len(number) == 10 and not phone.group().startswith("+"):
+            number = "1" + number
+        if re.fullmatch(r"[1-9]\d{7,14}", number):
+            state["contact_phone"] = "+" + number
+    if email:
+        try:
+            state["contact_email"] = validate_email(
+                email.group().rstrip(",.;"), check_deliverability=False
+            ).normalized
+        except EmailNotValidError:
+            state["contact_email"] = None
+    if stage == "permission" and not email:
+        state.update(
+            contact_step="done",
+            contact_permission=False,
+            contact_email=None,
+            contact_phone=None,
+            current_node="end",
+        )
+        return contact_reply(
+            state,
+            "No permission recorded. You can reach us through the contact page on our website.",
+        )
+    if state.get("contact_email"):
+        state.update(contact_step="permission", contact_permission=None)
+        business = state.get("business_name") or "the business"
+        return contact_reply(state, f"May {business}'s team email you about this? yes/no")
+    if stage == "email" or "@" in message:
+        state["contact_retries"] = state.get("contact_retries", 0) + 1
+        if state["contact_retries"] > 2:
+            state.update(
+                contact_step="done",
+                contact_permission=False,
+                contact_phone=None,
+                current_node="end",
+            )
+            return contact_reply(state, "Please use the contact page on our website instead.")
+    state["contact_step"] = "email"
+    return contact_reply(state, "What email address should the team use? You can also say no.")

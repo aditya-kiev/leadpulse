@@ -14,6 +14,11 @@ class AgentState(TypedDict):
     vertical: str | None
     business_name: str | None
 
+    contact_email: str | None
+    contact_phone: str | None
+    contact_permission: bool | None
+    contact_step: str | None
+    contact_retries: int
     lead_name: str | None
     company_name: str | None
     industry: str | None
@@ -54,6 +59,11 @@ def get_initial_state(
         "tenant_id": tenant_id,
         "vertical": None,
         "business_name": None,
+        "contact_email": None,
+        "contact_phone": None,
+        "contact_permission": None,
+        "contact_step": None,
+        "contact_retries": 0,
         "lead_name": None,
         "company_name": None,
         "industry": None,
