@@ -9,6 +9,7 @@ hardcoded addresses are ever used.
 import logging
 from uuid import UUID
 
+from app.agent.tools.calendar import verified_booking
 from app.agent.tools.email import send_email
 from app.agent.tools.sms import send_sms
 from app.config.settings import settings
@@ -112,7 +113,7 @@ async def notify_tenant(
     Guards against failures so a notification outage never breaks the agent.
     """
     is_hot = state.get("lead_status") == "hot"
-    booked = bool(state.get("booking_confirmed"))
+    booked = verified_booking(state.get("meeting_status"), state.get("provider_event_id"))
     if not is_hot and not booked:
         return
 

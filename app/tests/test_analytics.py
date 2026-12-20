@@ -65,6 +65,8 @@ async def test_compute_org_metrics_real_postgres_accepts_date_strings(pg_session
                         tenant_id=tid,
                         lead_status="hot",
                         booking_confirmed=True,
+                        meeting_status="confirmed_external",
+                        provider_event_id="evt-test",
                         human_escalated=False,
                         qualification_score=0.9,
                         conversation_stage="qualified",
@@ -146,6 +148,8 @@ async def test_analytics_metrics_endpoint_real_db_returns_200(pg_session_factory
                     tenant_id=tid,
                     lead_status="hot",
                     booking_confirmed=True,
+                    meeting_status="confirmed_external",
+                    provider_event_id="evt-test",
                     human_escalated=False,
                     conversation_stage="qualified",
                     created_at=datetime.utcnow() - timedelta(days=1),
@@ -217,6 +221,8 @@ async def test_analytics_metrics_null_avg_score_is_none_real_db(pg_session_facto
                         tenant_id=tid,
                         lead_status="hot",
                         booking_confirmed=True,
+                        meeting_status="confirmed_external",
+                        provider_event_id="evt-test",
                         human_escalated=False,
                         qualification_score=None,
                         conversation_stage="qualified",
@@ -377,6 +383,8 @@ async def test_compute_org_metrics_with_data():
         conv = MagicMock()
         conv.lead_status = status
         conv.booking_confirmed = status == "hot"
+        conv.meeting_status = "confirmed_external" if conv.booking_confirmed else "none"
+        conv.provider_event_id = "evt-test" if conv.booking_confirmed else None
         conv.human_escalated = False
         conv.qualification_score = 0.8 if status in ("hot", "warm") else 0.3
         conv.conversation_stage = "qualified" if status in ("hot", "warm") else "greeting"
@@ -476,6 +484,8 @@ async def test_run_daily_rollup_real_postgres_writes_summary(pg_session_factory)
                         tenant_id=tid,
                         lead_status="hot",
                         booking_confirmed=True,
+                        meeting_status="confirmed_external",
+                        provider_event_id="evt-test",
                         human_escalated=False,
                         qualification_score=0.9,
                         conversation_stage="qualified",
@@ -630,6 +640,8 @@ async def test_response_time_returns_none_for_existing_data():
     conv = MagicMock()
     conv.lead_status = "hot"
     conv.booking_confirmed = True
+    conv.meeting_status = "confirmed_external"
+    conv.provider_event_id = "evt-test"
     conv.human_escalated = False
     conv.qualification_score = 0.8
     conv.conversation_stage = "qualified"
@@ -663,6 +675,8 @@ async def test_cost_per_meeting_normal():
     conv = MagicMock()
     conv.lead_status = "hot"
     conv.booking_confirmed = True
+    conv.meeting_status = "confirmed_external"
+    conv.provider_event_id = "evt-test"
     conv.human_escalated = False
     conv.qualification_score = 0.8
     conv.conversation_stage = "qualified"
@@ -730,6 +744,8 @@ async def test_cost_per_meeting_zero_cost():
     conv = MagicMock()
     conv.lead_status = "hot"
     conv.booking_confirmed = True
+    conv.meeting_status = "confirmed_external"
+    conv.provider_event_id = "evt-test"
     conv.human_escalated = False
     conv.qualification_score = 0.8
     conv.conversation_stage = "qualified"

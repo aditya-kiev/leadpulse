@@ -51,6 +51,7 @@ class Settings(BaseSettings):
     calendly_api_key: str = ""
     calendly_event_type_uri: str = ""
     calendly_user_uri: str = ""
+    demo_mode: bool = False
     calendly_enabled: bool = False
 
     calendar_availability_days: int = 14

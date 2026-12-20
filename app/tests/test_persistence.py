@@ -18,6 +18,8 @@ async def test_persistence_merges_saved_state_into_initial_state():
         "qualification_score": 0.75,
         "lead_status": "hot",
         "booking_confirmed": True,
+        "meeting_status": "confirmed_external",
+        "provider_event_id": "evt-1",
         "meeting_time": "2026-07-10T14:00:00",
         "conversation_history": [
             {"role": "assistant", "content": "Great, let me ask you a few questions."},
@@ -388,6 +390,7 @@ async def test_save_state_persists_iso_meeting_time_to_real_postgres(pg_session_
             },
         )
 
+        await confirm_with_provider(pg_session_factory, session_id, meeting_time)
         async with pg_session_factory() as db_session:
             lead = await get_conversation(db_session, session_id)
             assert lead is not None, "conversation row must exist after save_state"
@@ -489,7 +492,8 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
         assert res1.state_persisted is True, "turn 1 state must persist against real Postgres"
         assert res1.booking_confirmed is False
 
-        # Turn 2 — lead confirms the booking.
+        # Turn 2 follows independent provider confirmation.
+        await confirm_with_provider(pg_session_factory, session_id, "2026-08-15T09:00:00+00:00")
         res2 = await handle_message(
             SimpleNamespace(state=SimpleNamespace(tenant_id=None)),
             MessageIn(session_id=session_id, message="Yes, let's book a meeting"),
@@ -513,3 +517,19 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
         # The follow-up-message regression path: the lead must resume as
         # already-booked instead of re-entering the booking flow.
         assert lead.current_node == "end"
+
+
+async def confirm_with_provider(factory, session_id, when):
+    from app.agent.tools.calendar import record_external_event
+    from unittest.mock import AsyncMock
+
+    provider = AsyncMock()
+    provider.confirmed_event.return_value = {"id": "evt-1", "start_time": when}
+    async with factory() as db:
+        row = await get_conversation(db, session_id)
+        assert not row.booking_confirmed and row.meeting_time is None
+    with (
+        patch("app.database.session.async_session_factory", factory),
+        patch("app.config.settings.settings.calendly_enabled", True),
+    ):
+        assert await record_external_event(session_id, None, provider)

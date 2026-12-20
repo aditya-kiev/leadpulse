@@ -32,6 +32,8 @@ class AgentState(TypedDict):
     current_node: str
     next_action: str | None
     conversation_stage: str
+    meeting_status: str
+    provider_event_id: str | None
     booking_confirmed: bool
     meeting_time: str | None
     human_escalated: bool
@@ -67,6 +69,8 @@ def get_initial_state(
         "current_node": "greeting",
         "next_action": None,
         "conversation_stage": "greeting",
+        "meeting_status": "none",
+        "provider_event_id": None,
         "booking_confirmed": False,
         "meeting_time": None,
         "human_escalated": False,

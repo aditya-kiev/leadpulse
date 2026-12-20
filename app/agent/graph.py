@@ -388,6 +388,14 @@ async def run_agent(
             if value is not None and key in turn_input:
                 turn_input[key] = value
 
+    from app.agent.tools.calendar import verified_booking
+
+    # Older Redis entries may still contain confirmation without evidence.
+    turn_input["booking_confirmed"] = verified_booking(
+        turn_input.get("meeting_status"), turn_input.get("provider_event_id")
+    )
+    if not turn_input["booking_confirmed"]:
+        turn_input["meeting_time"] = None
     now = datetime.now(timezone.utc).isoformat()
     turn_input["conversation_history"] = (turn_input.get("conversation_history") or []) + [
         {"role": "user", "content": message, "timestamp": now}

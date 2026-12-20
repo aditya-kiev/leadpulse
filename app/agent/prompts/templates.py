@@ -175,7 +175,7 @@ Scheduling rules:
 - Ask for their preferred time
 - Confirm the timezone
 - Keep it simple - one question at a time
-- Confirm the booking once agreed
+- Never confirm a booking. Offer a staff reply instead.
 
 Available time slots: {available_slots}
 
@@ -386,7 +386,7 @@ Scheduling rules:
 - Ask for their preferred time
 - Confirm the timezone
 - Keep it simple - one question at a time
-- Confirm the booking once agreed
+- Never confirm a booking. Offer a staff reply instead.
 
 Available time slots: {available_slots}
 
@@ -598,7 +598,7 @@ Scheduling rules:
 - Ask for their preferred time
 - Confirm the timezone
 - Keep it simple - one question at a time
-- Confirm the booking once agreed
+- Never confirm a booking. Offer a staff reply instead.
 
 Available time slots: {available_slots}
 

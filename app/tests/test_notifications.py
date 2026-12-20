@@ -88,7 +88,15 @@ async def test_meeting_booked_notifies_email_even_if_warm():
         patch("app.services.notifications.settings.sms_enabled", False),
         patch("app.services.notifications.send_email", new_callable=AsyncMock) as mock_email,
     ):
-        await notify_tenant(TENANT_ID, _state(lead_status="warm", booking_confirmed=True))
+        await notify_tenant(
+            TENANT_ID,
+            _state(
+                lead_status="warm",
+                booking_confirmed=True,
+                meeting_status="confirmed_external",
+                provider_event_id="evt-test",
+            ),
+        )
 
         args = mock_email.await_args.args
         assert mock_email.await_count == 1

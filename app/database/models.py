@@ -114,6 +114,8 @@ class LeadConversation(Base):
     lead_status: Mapped[str | None] = mapped_column(String(50), nullable=True)
     lead_intent: Mapped[str | None] = mapped_column(String(50), nullable=True)
     lead_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    meeting_status: Mapped[str] = mapped_column(String(24), server_default="none")
+    provider_event_id: Mapped[str | None] = mapped_column(String(255))
     booking_confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
     meeting_time: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     conversation_history: Mapped[list | None] = mapped_column(JSON, nullable=True)

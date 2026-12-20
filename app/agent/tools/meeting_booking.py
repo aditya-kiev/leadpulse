@@ -11,7 +11,7 @@ def book_meeting(session_id: str, proposed_time: str, timezone: str = "UTC") -> 
         "session_id": session_id,
         "proposed_time": proposed_time,
         "timezone": timezone,
-        "status": "confirmed",
+        "status": "requested",
         "created_at": datetime.utcnow().isoformat(),
     }
     _BOOKED_MEETINGS[session_id] = meeting_data

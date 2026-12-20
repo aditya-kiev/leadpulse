@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from app.agent.tools.calendar import verified_booking
 from app.api.deps import authenticate_request, get_current_user
 from app.database.crud import get_conversation, get_conversations_by_tenant
 from app.database.session import async_session_factory
@@ -35,8 +36,11 @@ async def get_conversation_history(
             problem_statement=lead.problem_statement,
             qualification_score=lead.qualification_score,
             lead_status=lead.lead_status,
-            booking_confirmed=lead.booking_confirmed,
-            meeting_time=lead.meeting_time,
+            meeting_status=lead.meeting_status,
+            booking_confirmed=verified_booking(lead.meeting_status, lead.provider_event_id),
+            meeting_time=lead.meeting_time
+            if verified_booking(lead.meeting_status, lead.provider_event_id)
+            else None,
             human_escalated=lead.human_escalated,
             conversation_history=lead.conversation_history,
             created_at=lead.created_at,
@@ -68,8 +72,11 @@ async def list_conversations(
                 problem_statement=lead.problem_statement,
                 qualification_score=lead.qualification_score,
                 lead_status=lead.lead_status,
-                booking_confirmed=lead.booking_confirmed,
-                meeting_time=lead.meeting_time,
+                meeting_status=lead.meeting_status,
+                booking_confirmed=verified_booking(lead.meeting_status, lead.provider_event_id),
+                meeting_time=lead.meeting_time
+                if verified_booking(lead.meeting_status, lead.provider_event_id)
+                else None,
                 human_escalated=lead.human_escalated,
                 conversation_history=lead.conversation_history,
                 created_at=lead.created_at,

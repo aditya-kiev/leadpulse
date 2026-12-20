@@ -33,6 +33,7 @@ class StartConversationIn(BaseModel):
 
 
 class StartConversationOut(BaseModel):
+    meeting_status: str = "none"
     session_id: str
     message: str
     lead_status: str | None = None
@@ -43,6 +44,7 @@ class MessageOut(BaseModel):
     session_id: str
     reply: str
     lead_status: str | None = None
+    meeting_status: str = "none"
     booking_confirmed: bool = False
     meeting_time: str | None = None
     human_escalated: bool = False
@@ -60,6 +62,7 @@ class ConversationHistoryOut(BaseModel):
     problem_statement: str | None = None
     qualification_score: float | None = None
     lead_status: str | None = None
+    meeting_status: str = "none"
     booking_confirmed: bool = False
     meeting_time: datetime | None = None
     human_escalated: bool = False
