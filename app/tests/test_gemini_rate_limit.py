@@ -39,9 +39,7 @@ async def test_retrying_gemini_model_retries_rate_limits(monkeypatch):
 
     monkeypatch.setattr("app.agent.gemini.asyncio.sleep", fake_sleep)
 
-    wrapped = RetryingGeminiModel(
-        DummyModel(), max_retries=2, initial_backoff_seconds=0.1
-    )
+    wrapped = RetryingGeminiModel(DummyModel(), max_retries=2, initial_backoff_seconds=0.1)
     result = await wrapped.ainvoke(["prompt"])
 
     assert result == "ok"
@@ -86,9 +84,7 @@ async def test_single_turn_gemini_call_budget():
 
             mock = MagicMock()
             if "friendly AI sales assistant" in sys_content:
-                mock.content = (
-                    "INTENT: purchase\nREPLY: Hello! How can I help you today?"
-                )
+                mock.content = "INTENT: purchase\nREPLY: Hello! How can I help you today?"
             elif "collecting information from a potential customer" in sys_content:
                 mock.content = (
                     'EXTRACTED: {"lead_name": "Alice", "company_name": "Acme Inc", '
@@ -97,9 +93,7 @@ async def test_single_turn_gemini_call_budget():
                     "REPLY: Great, thanks Alice!"
                 )
             elif "lead qualification expert" in sys_content:
-                mock.content = (
-                    "Score: 0.85  Hot lead  Good fit  Schedule a meeting."
-                )
+                mock.content = "Score: 0.85  Hot lead  Good fit  Schedule a meeting."
             elif "objection handling specialist" in sys_content:
                 mock.content = (
                     "I understand your concern about pricing. "
@@ -107,8 +101,7 @@ async def test_single_turn_gemini_call_budget():
                 )
             elif "scheduling assistant" in sys_content:
                 mock.content = (
-                    "Here are some available times: tomorrow 10am, "
-                    "Wednesday 2pm, Friday 11am."
+                    "Here are some available times: tomorrow 10am, Wednesday 2pm, Friday 11am."
                 )
             else:
                 mock.content = "OK"
@@ -116,10 +109,13 @@ async def test_single_turn_gemini_call_budget():
 
     counting = CountingModel()
 
-    with patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=MagicMock()), \
-         patch("app.agent.graph.RetryingGeminiModel", return_value=counting), \
-         patch("app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None):
-
+    with (
+        patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=MagicMock()),
+        patch("app.agent.graph.RetryingGeminiModel", return_value=counting),
+        patch(
+            "app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None
+        ),
+    ):
         from app.agent.graph import build_graph
 
         graph = build_graph()
@@ -127,34 +123,37 @@ async def test_single_turn_gemini_call_budget():
         # Provide a conversation_history entry that triggers the keyword
         # pre-filter ("expensive" → pricing objection) so handle_next
         # sets objection_type without any LLM call.
-        await graph.ainvoke({
-            "session_id": "budget-test",
-            "channel": "web",
-            "lead_name": None,
-            "company_name": None,
-            "industry": None,
-            "budget": None,
-            "timeline": None,
-            "problem_statement": None,
-            "qualification_score": None,
-            "lead_status": None,
-            "lead_intent": None,
-            "messages": [{"role": "user", "content": "Tell me more"}],
-            "conversation_history": [
-                {"role": "user", "content": "This is too expensive"},
-            ],
-            "current_node": "greeting",
-            "next_action": None,
-            "conversation_stage": "greeting",
-            "booking_confirmed": False,
-            "meeting_time": None,
-            "human_escalated": False,
-            "objection_type": None,
-            "missing_fields": [],
-            "confidence": 1.0,
-            "iteration_count": 0,
-            "current_question": None,
-        }, {"configurable": {"thread_id": "budget-test"}})
+        await graph.ainvoke(
+            {
+                "session_id": "budget-test",
+                "channel": "web",
+                "lead_name": None,
+                "company_name": None,
+                "industry": None,
+                "budget": None,
+                "timeline": None,
+                "problem_statement": None,
+                "qualification_score": None,
+                "lead_status": None,
+                "lead_intent": None,
+                "messages": [{"role": "user", "content": "Tell me more"}],
+                "conversation_history": [
+                    {"role": "user", "content": "This is too expensive"},
+                ],
+                "current_node": "greeting",
+                "next_action": None,
+                "conversation_stage": "greeting",
+                "booking_confirmed": False,
+                "meeting_time": None,
+                "human_escalated": False,
+                "objection_type": None,
+                "missing_fields": [],
+                "confidence": 1.0,
+                "iteration_count": 0,
+                "current_question": None,
+            },
+            {"configurable": {"thread_id": "budget-test"}},
+        )
 
     print(f"\n[budget-test] Gemini calls this turn: {counting.call_count}")
     assert counting.call_count <= 5, (

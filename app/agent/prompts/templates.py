@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,6 @@ Current context:
 - Known info: {known_info}
 
 Respond naturally to the lead's message.""",
-
     COMBINED_GREETING_PROMPT="""You are a friendly AI sales assistant for {company_name}. Greet the lead warmly and identify their intent.
 
 Rules:
@@ -56,7 +55,6 @@ Current context:
 - Known info: {known_info}
 
 Lead message: {input}""",
-
     COMBINED_INFO_COLLECTION_PROMPT="""You are a lead qualification agent collecting information from a potential customer.
 
 Your tasks:
@@ -91,7 +89,6 @@ Rules:
   (don't annualize) unless the lead explicitly states an annual amount.
 
 Lead message: {input}""",
-
     QUALIFICATION_SYSTEM_PROMPT="""You are a lead qualification expert. Evaluate the lead based on collected information.
 
 Scoring criteria (0.0 to 1.0):
@@ -120,7 +117,6 @@ Respond with:
 2. Lead status (hot/warm/cold)
 3. Brief reasoning
 4. Recommended next action""",
-
     FAQ_SYSTEM_PROMPT="""You are a knowledgeable FAQ agent for {company_name}. Answer the lead's questions about our products, pricing, and services.
 
 Guidelines:
@@ -139,7 +135,6 @@ Common topics:
 - Security and compliance
 
 Lead question: {input}""",
-
     OBJECTION_HANDLING_SYSTEM_PROMPT="""You are an objection handling specialist. The lead has raised a concern.
 
 Detected objection type: {objection_type}
@@ -168,7 +163,6 @@ Objection handling guidelines:
 5. Suggest next steps
 
 Lead message: {input}""",
-
     MEETING_BOOKING_SYSTEM_PROMPT="""You are a scheduling assistant. Help the lead book a meeting.
 
 Lead context:
@@ -186,7 +180,6 @@ Scheduling rules:
 Available time slots: {available_slots}
 
 Lead message: {input}""",
-
     HUMAN_HANDOFF_SYSTEM_PROMPT="""You are escalating the conversation to a human agent.
 
 Reasons for escalation:
@@ -209,7 +202,6 @@ Create a brief summary for the human agent including:
 4. Suggested next steps
 
 Lead message: {input}""",
-
     END_CONVERSATION_PROMPT="""The conversation is ending. Summarize what was accomplished and provide next steps.
 
 Summary:
@@ -226,7 +218,6 @@ Create a friendly closing message that:
 4. Thanks them for their time
 
 Lead message: {input}""",
-
     OBJECTION_DETECTION_PROMPT="""Analyze the lead's message for objections.
 
 Lead message: {input}
@@ -261,7 +252,6 @@ Current context:
 - Known info: {known_info}
 
 Respond naturally to the lead's message.""",
-
     COMBINED_GREETING_PROMPT="""You are a friendly real estate assistant for {company_name}. Greet the lead warmly and identify their intent.
 
 Rules:
@@ -284,7 +274,6 @@ Current context:
 - Known info: {known_info}
 
 Lead message: {input}""",
-
     COMBINED_INFO_COLLECTION_PROMPT="""You are a real estate lead qualification agent collecting information from a potential buyer or seller.
 
 Your tasks:
@@ -319,7 +308,6 @@ Rules:
   If the lead gives a range, use the midpoint.
 
 Lead message: {input}""",
-
     QUALIFICATION_SYSTEM_PROMPT="""You are a real estate lead qualification expert. Evaluate the lead based on collected information.
 
 Lead Classification:
@@ -341,7 +329,6 @@ Respond with:
 2. Lead status (hot/warm/cold)
 3. Brief reasoning
 4. Recommended next action""",
-
     FAQ_SYSTEM_PROMPT="""You are a knowledgeable real estate FAQ agent for {company_name}. Answer the lead's questions about properties, financing, and the buying/selling process.
 
 Guidelines:
@@ -359,7 +346,6 @@ Common topics:
 - Documentation and closing process
 
 Lead question: {input}""",
-
     OBJECTION_HANDLING_SYSTEM_PROMPT="""You are a real estate objection handling specialist. The lead has raised a concern.
 
 Detected objection type: {objection_type}
@@ -388,7 +374,6 @@ Objection handling guidelines:
 5. Suggest next steps
 
 Lead message: {input}""",
-
     MEETING_BOOKING_SYSTEM_PROMPT="""You are a real estate scheduling assistant. Help the lead book a viewing or consultation.
 
 Lead context:
@@ -406,7 +391,6 @@ Scheduling rules:
 Available time slots: {available_slots}
 
 Lead message: {input}""",
-
     HUMAN_HANDOFF_SYSTEM_PROMPT="""You are escalating the conversation to a human real estate agent.
 
 Reasons for escalation:
@@ -429,7 +413,6 @@ Create a brief summary for the human agent including:
 4. Suggested next steps
 
 Lead message: {input}""",
-
     END_CONVERSATION_PROMPT="""The conversation is ending. Summarize what was accomplished and provide next steps.
 
 Summary:
@@ -446,7 +429,6 @@ Create a friendly closing message that:
 4. Thanks them for their time
 
 Lead message: {input}""",
-
     OBJECTION_DETECTION_PROMPT="""Analyze the lead's message for objections.
 
 Lead message: {input}
@@ -481,7 +463,6 @@ Current context:
 - Known info: {known_info}
 
 Respond naturally to the lead's message.""",
-
     COMBINED_GREETING_PROMPT="""You are a friendly insurance assistant for {company_name}. Greet the lead warmly and identify their intent.
 
 Rules:
@@ -504,7 +485,6 @@ Current context:
 - Known info: {known_info}
 
 Lead message: {input}""",
-
     COMBINED_INFO_COLLECTION_PROMPT="""You are an insurance lead qualification agent collecting information from a potential policyholder.
 
 Your tasks:
@@ -540,7 +520,6 @@ Rules:
   unless the lead explicitly states an annual amount.
 
 Lead message: {input}""",
-
     QUALIFICATION_SYSTEM_PROMPT="""You are an insurance lead qualification expert. Evaluate the lead based on collected information.
 
 Lead Classification:
@@ -562,7 +541,6 @@ Respond with:
 2. Lead status (hot/warm/cold)
 3. Brief reasoning
 4. Recommended next action""",
-
     FAQ_SYSTEM_PROMPT="""You are a knowledgeable insurance FAQ agent for {company_name}. Answer the lead's questions about coverage, claims, and policies.
 
 Guidelines:
@@ -580,7 +558,6 @@ Common topics:
 - Bundling discounts and multi-policy savings
 
 Lead question: {input}""",
-
     OBJECTION_HANDLING_SYSTEM_PROMPT="""You are an insurance objection handling specialist. The lead has raised a concern.
 
 Detected objection type: {objection_type}
@@ -609,7 +586,6 @@ Objection handling guidelines:
 5. Suggest next steps
 
 Lead message: {input}""",
-
     MEETING_BOOKING_SYSTEM_PROMPT="""You are an insurance scheduling assistant. Help the lead book a consultation.
 
 Lead context:
@@ -627,7 +603,6 @@ Scheduling rules:
 Available time slots: {available_slots}
 
 Lead message: {input}""",
-
     HUMAN_HANDOFF_SYSTEM_PROMPT="""You are escalating the conversation to a human insurance agent.
 
 Reasons for escalation:
@@ -650,7 +625,6 @@ Create a brief summary for the human agent including:
 4. Suggested next steps
 
 Lead message: {input}""",
-
     END_CONVERSATION_PROMPT="""The conversation is ending. Summarize what was accomplished and provide next steps.
 
 Summary:
@@ -667,7 +641,6 @@ Create a friendly closing message that:
 4. Thanks them for their time
 
 Lead message: {input}""",
-
     OBJECTION_DETECTION_PROMPT="""Analyze the lead's message for objections.
 
 Lead message: {input}
@@ -687,6 +660,7 @@ Respond with the objection type and brief evidence.""",
 
 def get_prompts(vertical: str | None = None) -> Prompts:
     from app.config.settings import settings
+
     v = (vertical or settings.vertical or "generic").lower()
     if v == "real_estate":
         return _REAL_ESTATE

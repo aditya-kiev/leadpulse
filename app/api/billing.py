@@ -6,6 +6,7 @@ at startup. Every request is verified with ``stripe.Webhook.construct_event``
 using ``STRIPE_WEBHOOK_SECRET``; unverified payloads are rejected with 400 and
 never touch the database.
 """
+
 import logging
 from uuid import UUID
 
@@ -96,8 +97,11 @@ async def billing_webhook(
     org = await _resolve_org(session, event)
     if org is None:
         # Unknown org — acknowledge without action so Stripe stops retrying.
-        logger.warning("Billing webhook %s matched no organization (customer=%s)",
-                       event_type, data.get("customer"))
+        logger.warning(
+            "Billing webhook %s matched no organization (customer=%s)",
+            event_type,
+            data.get("customer"),
+        )
         return {"received": True, "handled": False, "reason": "unknown_org"}
 
     try:
@@ -111,7 +115,7 @@ async def billing_webhook(
             # Other events (e.g. payment_intent.succeeded) are acked, not acted on.
             return {"received": True, "handled": False, "reason": "unhandled_type"}
         await session.commit()
-    except Exception as e:
+    except Exception:
         logger.exception("Billing webhook %s failed for org %s", event_type, org.id)
         raise HTTPException(status_code=500, detail="Webhook processing failed")
 

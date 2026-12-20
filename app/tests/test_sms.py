@@ -1,6 +1,5 @@
 from unittest.mock import MagicMock, patch
 
-import pytest
 
 from app.agent.tools.sms import send_sms, get_stub_sms_log
 from app.config.settings import settings
@@ -29,11 +28,12 @@ async def test_sms_calls_twilio_when_configured():
     mock_client = MagicMock()
     mock_client.messages.create = MagicMock(return_value=mock_message)
 
-    with patch.object(settings, "twilio_account_sid", "test-sid"), \
-         patch.object(settings, "twilio_auth_token", "test-token"), \
-         patch.object(settings, "twilio_from_number", "+15551234567"), \
-         patch("twilio.rest.Client", return_value=mock_client):
-
+    with (
+        patch.object(settings, "twilio_account_sid", "test-sid"),
+        patch.object(settings, "twilio_auth_token", "test-token"),
+        patch.object(settings, "twilio_from_number", "+15551234567"),
+        patch("twilio.rest.Client", return_value=mock_client),
+    ):
         result = await send_sms("+15559876543", "Your meeting is confirmed!")
 
     assert result["sid"] == "SM123"

@@ -3,14 +3,18 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.agent.state import AgentState, get_initial_state
-from app.agent.gemini import RetryingGeminiModel, gemini_call_counter, get_last_usage, estimate_gemini_cost
+from app.agent.gemini import (
+    RetryingGeminiModel,
+    gemini_call_counter,
+    get_last_usage,
+    estimate_gemini_cost,
+)
 from app.agent.nodes.greeting import create_greeting_node
 from app.agent.nodes.info_collection import create_info_collection_node
 from app.agent.nodes.qualification import create_qualification_node
@@ -23,11 +27,19 @@ from app.agent.tools.objection_detection import detect_objection
 from app.config.settings import settings
 from app.services.memory import memory_service
 
-_ALL_NODES = frozenset({
-    "greeting", "info_collection", "qualification", "faq",
-    "objection_handling", "meeting_booking", "human_handoff",
-    "end", "handle_next",
-})
+_ALL_NODES = frozenset(
+    {
+        "greeting",
+        "info_collection",
+        "qualification",
+        "faq",
+        "objection_handling",
+        "meeting_booking",
+        "human_handoff",
+        "end",
+        "handle_next",
+    }
+)
 
 logger = logging.getLogger(__name__)
 _node_logger = logging.getLogger("graph.node")
@@ -97,9 +109,7 @@ def route_after_info_collection(state: AgentState) -> str:
 
 
 def route_after_qualification(state: AgentState) -> str:
-    _node_logger.debug(
-        "route_after_qualification: lead_status=%s", state.get("lead_status")
-    )
+    _node_logger.debug("route_after_qualification: lead_status=%s", state.get("lead_status"))
     return "handle_next"
 
 
@@ -161,9 +171,7 @@ def route_after_objection(state: AgentState) -> str:
 
 
 def route_after_meeting(state: AgentState) -> str:
-    _node_logger.debug(
-        "route_after_meeting: booking=%s", state.get("booking_confirmed")
-    )
+    _node_logger.debug("route_after_meeting: booking=%s", state.get("booking_confirmed"))
     if state.get("booking_confirmed"):
         return "end"
     return END
@@ -171,9 +179,7 @@ def route_after_meeting(state: AgentState) -> str:
 
 def create_handle_next_node(model: ChatGoogleGenerativeAI):
     async def handle_next_node(state: AgentState) -> dict:
-        user_msgs = [
-            m for m in state.get("conversation_history", []) if m.get("role") == "user"
-        ]
+        user_msgs = [m for m in state.get("conversation_history", []) if m.get("role") == "user"]
         last_user_msg = user_msgs[-1]["content"] if user_msgs else ""
         result = await detect_objection(last_user_msg, model)
         if result.has_objection:
@@ -191,9 +197,7 @@ def get_entry_point(state: AgentState) -> str:
     return "greeting"
 
 
-def build_graph(
-    api_key: str | None = None, tenant_id: UUID | None = None
-) -> CompiledStateGraph:
+def build_graph(api_key: str | None = None, tenant_id: UUID | None = None) -> CompiledStateGraph:
     logger.debug("building graph with model=%s", settings.gemini_model)
 
     model = ChatGoogleGenerativeAI(
@@ -207,9 +211,7 @@ def build_graph(
     # settings.gemini_api_key — they all share ONE real Google quota, so
     # their rate-limit traffic must pool into the shared fallback bucket.
     using_platform_key = (api_key or settings.gemini_api_key) == settings.gemini_api_key
-    model = RetryingGeminiModel(
-        model, tenant_id=tenant_id, using_platform_key=using_platform_key
-    )
+    model = RetryingGeminiModel(model, tenant_id=tenant_id, using_platform_key=using_platform_key)
 
     workflow = StateGraph(AgentState)
 
@@ -314,7 +316,9 @@ def get_graph(tenant_id: UUID | None = None, api_key: str | None = None) -> Comp
     cached_key = _tenant_graph_keys.get(key)
     if key in _tenant_graphs and cached_key == api_key:
         return _tenant_graphs[key]
-    logger.debug("building per-tenant graph for tenant=%s (has own key=%s)", tenant_id, bool(api_key))
+    logger.debug(
+        "building per-tenant graph for tenant=%s (has own key=%s)", tenant_id, bool(api_key)
+    )
     graph = build_graph(api_key=api_key, tenant_id=tenant_id)
     _tenant_graphs[key] = graph
     _tenant_graph_keys[key] = api_key
@@ -375,16 +379,19 @@ async def run_agent(
     persisted = await memory_service.load_state(session_id, tenant_id=tenant_id)
     if persisted:
         logger.debug(
-            "merged %d persisted keys for session %s tenant=%s", len(persisted), session_id, tenant_id
+            "merged %d persisted keys for session %s tenant=%s",
+            len(persisted),
+            session_id,
+            tenant_id,
         )
         for key, value in persisted.items():
             if value is not None and key in turn_input:
                 turn_input[key] = value
 
     now = datetime.now(timezone.utc).isoformat()
-    turn_input["conversation_history"] = (
-        turn_input.get("conversation_history") or []
-    ) + [{"role": "user", "content": message, "timestamp": now}]
+    turn_input["conversation_history"] = (turn_input.get("conversation_history") or []) + [
+        {"role": "user", "content": message, "timestamp": now}
+    ]
 
     result = await graph.ainvoke(turn_input, config)
     result["tenant_id"] = tenant_id_str
@@ -397,6 +404,7 @@ async def run_agent(
         estimated_cost = estimate_gemini_cost(prompt_tokens, completion_tokens)
         try:
             from app.database.crud import log_usage
+
             await log_usage(
                 organization_id=tenant_id,
                 session_id=session_id,

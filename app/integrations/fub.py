@@ -3,7 +3,6 @@ from uuid import UUID
 
 import httpx
 
-from app.config.settings import settings
 from app.integrations.base import CRMIntegration, CRMConfig, PushResult
 from app.integrations.registry import register_integration
 
@@ -44,7 +43,9 @@ class FollowUpBossIntegration(CRMIntegration):
         if not self._connected:
             ok = await self.connect()
             if not ok:
-                return PushResult(success=False, status="connect_failed", error_message="Could not connect to FUB")
+                return PushResult(
+                    success=False, status="connect_failed", error_message="Could not connect to FUB"
+                )
 
         payload = self._build_payload(lead_data)
         try:
@@ -56,7 +57,9 @@ class FollowUpBossIntegration(CRMIntegration):
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                logger.info("FUB push success tenant=%s person_id=%s", self.tenant_id, data.get("id"))
+                logger.info(
+                    "FUB push success tenant=%s person_id=%s", self.tenant_id, data.get("id")
+                )
                 return PushResult(
                     success=True,
                     external_id=str(data.get("id")),
@@ -64,8 +67,14 @@ class FollowUpBossIntegration(CRMIntegration):
                     raw_response=data,
                 )
         except httpx.HTTPStatusError as e:
-            logger.error("FUB push failed tenant=%s status=%s", self.tenant_id, e.response.status_code)
-            return PushResult(success=False, status=f"http_{e.response.status_code}", error_message=e.response.text[:500])
+            logger.error(
+                "FUB push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
+            )
+            return PushResult(
+                success=False,
+                status=f"http_{e.response.status_code}",
+                error_message=e.response.text[:500],
+            )
         except Exception as e:
             logger.error("FUB push exception tenant=%s: %s", self.tenant_id, e)
             return PushResult(success=False, status="error", error_message=str(e))
@@ -80,14 +89,20 @@ class FollowUpBossIntegration(CRMIntegration):
                 resp.raise_for_status()
                 return resp.json()
         except Exception as e:
-            logger.warning("FUB pull_status failed tenant=%s id=%s: %s", self.tenant_id, external_id, e)
+            logger.warning(
+                "FUB pull_status failed tenant=%s id=%s: %s", self.tenant_id, external_id, e
+            )
             return None
 
     def _build_payload(self, lead_data: dict) -> dict:
         mapped = self._apply_field_mapping(lead_data)
         person = {
-            "firstName": mapped.get("lead_name", "").split(" ")[0] if mapped.get("lead_name") else "",
-            "lastName": " ".join(mapped.get("lead_name", "").split(" ")[1:]) if mapped.get("lead_name") and len(mapped.get("lead_name", "").split(" ")) > 1 else "",
+            "firstName": mapped.get("lead_name", "").split(" ")[0]
+            if mapped.get("lead_name")
+            else "",
+            "lastName": " ".join(mapped.get("lead_name", "").split(" ")[1:])
+            if mapped.get("lead_name") and len(mapped.get("lead_name", "").split(" ")) > 1
+            else "",
             "company": mapped.get("company_name", ""),
             "source": self._source,
             "tags": ["lead-agent", "qualified", mapped.get("lead_status", "new")],

@@ -1,7 +1,6 @@
 import logging
-from uuid import UUID
 
-from app.integrations.base import CRMIntegration, CRMConfig, PushResult
+from app.integrations.base import CRMIntegration, PushResult
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +18,9 @@ class WebhookFallbackIntegration(CRMIntegration):
     async def push_lead(self, lead_data: dict) -> PushResult:
         logger.info(
             "webhook fallback push tenant=%s session=%s data_keys=%s",
-            self.tenant_id, lead_data.get("session_id"), list(lead_data.keys()),
+            self.tenant_id,
+            lead_data.get("session_id"),
+            list(lead_data.keys()),
         )
         return PushResult(
             success=True,

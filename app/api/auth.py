@@ -2,7 +2,7 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
@@ -28,7 +28,6 @@ from app.api.deps import (
     rate_limit_refresh,
     rate_limit_register,
     rate_limit_reset_password,
-    require_role,
 )
 
 logger = logging.getLogger(__name__)
@@ -106,7 +105,8 @@ async def login(payload: LoginIn, session: AsyncSession = Depends(get_session)):
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account is disabled")
     access_token = create_access_token(
-        str(user.id), user.role,
+        str(user.id),
+        user.role,
         str(user.organization_id) if user.organization_id else None,
     )
     refresh_token = create_refresh_token(str(user.id))
@@ -154,7 +154,11 @@ async def register(payload: RegisterIn, session: AsyncSession = Depends(get_sess
     )
 
 
-@router.post("/forgot-password", response_model=ForgotPasswordOut, dependencies=[Depends(rate_limit_password_reset)])
+@router.post(
+    "/forgot-password",
+    response_model=ForgotPasswordOut,
+    dependencies=[Depends(rate_limit_password_reset)],
+)
 async def forgot_password(payload: ForgotPasswordIn, session: AsyncSession = Depends(get_session)):
     """Request a password-reset email.
 
@@ -177,7 +181,8 @@ async def forgot_password(payload: ForgotPasswordIn, session: AsyncSession = Dep
                 session,
                 jti=payload_claims["jti"],
                 user_id=user.id,
-                expires_at=datetime.utcnow() + timedelta(minutes=settings.password_reset_token_ttl_minutes),
+                expires_at=datetime.utcnow()
+                + timedelta(minutes=settings.password_reset_token_ttl_minutes),
             )
             await send_password_reset_email(user.email, token)
         except Exception as e:
@@ -185,7 +190,11 @@ async def forgot_password(payload: ForgotPasswordIn, session: AsyncSession = Dep
     return ForgotPasswordOut()
 
 
-@router.post("/reset-password", response_model=ResetPasswordOut, dependencies=[Depends(rate_limit_reset_password)])
+@router.post(
+    "/reset-password",
+    response_model=ResetPasswordOut,
+    dependencies=[Depends(rate_limit_reset_password)],
+)
 async def reset_password(payload: ResetPasswordIn, session: AsyncSession = Depends(get_session)):
     """Reset a password using a single-use token.
 
@@ -210,7 +219,8 @@ async def refresh(payload: RefreshIn, session: AsyncSession = Depends(get_sessio
     if not user or not user.is_active:
         raise HTTPException(status_code=401, detail="User not found or disabled")
     access_token = create_access_token(
-        str(user.id), user.role,
+        str(user.id),
+        user.role,
         str(user.organization_id) if user.organization_id else None,
     )
     return RefreshOut(access_token=access_token)

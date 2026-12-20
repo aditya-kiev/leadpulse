@@ -13,6 +13,7 @@ Usage:
 
 Requires DATABASE_URL to be set in environment or .env file.
 """
+
 import asyncio
 import logging
 import os
@@ -22,7 +23,9 @@ import uuid
 from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger("backfill_tenants")
 
 DEFAULT_ORG_NAME = "Default Organization"
@@ -45,9 +48,10 @@ async def backfill():
     async with factory() as session:
         # 1. Check if default org already exists
         result = await session.execute(
-            select(text("id")).select_from(text("organizations")).where(
-                text("slug = :slug")
-            ).params(slug=DEFAULT_ORG_SLUG)
+            select(text("id"))
+            .select_from(text("organizations"))
+            .where(text("slug = :slug"))
+            .params(slug=DEFAULT_ORG_SLUG)
         )
         existing = result.scalar_one_or_none()
 
@@ -75,9 +79,9 @@ async def backfill():
 
         # 3. Backfill tenant_id on existing lead_conversations
         result = await session.execute(
-            text("UPDATE lead_conversations SET tenant_id = :org_id WHERE tenant_id IS NULL").params(
-                org_id=org_id
-            )
+            text(
+                "UPDATE lead_conversations SET tenant_id = :org_id WHERE tenant_id IS NULL"
+            ).params(org_id=org_id)
         )
         updated_rows = result.rowcount
         logger.info("Backfilled tenant_id on %s lead_conversation(s)", updated_rows)

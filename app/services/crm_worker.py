@@ -11,7 +11,6 @@ Or in production as a systemd service / supervisor process.
 """
 
 import asyncio
-import json
 import logging
 from uuid import UUID
 
@@ -33,8 +32,9 @@ async def process_push(payload: dict) -> None:
     integration_type = payload["integration_type"]
     attempt = payload.get("attempt", 1)
 
-    logger.info("CRM worker processing push tenant=%s session=%s attempt=%s",
-                tenant_id, session_id, attempt)
+    logger.info(
+        "CRM worker processing push tenant=%s session=%s attempt=%s", tenant_id, session_id, attempt
+    )
 
     try:
         integration = await resolve_integration(tenant_id)
@@ -57,11 +57,14 @@ async def process_push(payload: dict) -> None:
         if result.success:
             logger.info("CRM worker push SUCCESS tenant=%s session=%s", tenant_id, session_id)
         else:
-            logger.warning("CRM worker push FAILED tenant=%s session=%s attempt=%s",
-                           tenant_id, session_id, attempt)
+            logger.warning(
+                "CRM worker push FAILED tenant=%s session=%s attempt=%s",
+                tenant_id,
+                session_id,
+                attempt,
+            )
     except Exception as e:
-        logger.error("CRM worker push EXCEPTION tenant=%s session=%s: %s",
-                     tenant_id, session_id, e)
+        logger.error("CRM worker push EXCEPTION tenant=%s session=%s: %s", tenant_id, session_id, e)
         await log_crm_push(
             organization_id=tenant_id,
             integration_type=integration_type,
@@ -97,8 +100,8 @@ async def run_worker():
 
 
 def main():
-    import time as _time
     from app.services.logging_config import configure_logging
+
     configure_logging()
     logger.info("Starting CRM push worker process")
     try:

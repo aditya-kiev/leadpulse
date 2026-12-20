@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.agent.graph import run_agent
 from app.agent.gemini import GeminiRateLimitError
-from app.api.deps import verify_api_key, authenticate_request, rate_limit_webhook
+from app.api.deps import authenticate_request, rate_limit_webhook
 from app.models.schemas import (
     MessageIn,
     MessageOut,
@@ -43,9 +43,7 @@ async def start_conversation(
             await memory_service.save_state(session_id, result, tenant_id=tenant_id)
         except Exception as db_err:
             state_persisted = False
-            logger.exception(
-                "save_state failed for session %s: %s", session_id, db_err
-            )
+            logger.exception("save_state failed for session %s: %s", session_id, db_err)
 
         last_message = ""
         if result.get("conversation_history"):
@@ -70,7 +68,10 @@ async def start_conversation(
         logger.exception("start_conversation failed")
         raise HTTPException(
             status_code=500,
-            detail={"error": "ai_unavailable", "message": "The AI service is temporarily unavailable."},
+            detail={
+                "error": "ai_unavailable",
+                "message": "The AI service is temporarily unavailable.",
+            },
         ) from e
 
 
@@ -85,7 +86,9 @@ async def handle_message(
     logger.debug("handle_message session=%s tenant_id=%s", payload.session_id, tenant_id)
     try:
         result = await run_agent(
-            payload.session_id, payload.message, payload.channel,
+            payload.session_id,
+            payload.message,
+            payload.channel,
             tenant_id=tenant_id,
         )
 
@@ -96,7 +99,8 @@ async def handle_message(
             state_persisted = False
             logger.exception(
                 "save_state failed for session %s: %s",
-                payload.session_id, db_err,
+                payload.session_id,
+                db_err,
             )
 
         last_message = ""
@@ -126,5 +130,8 @@ async def handle_message(
         logger.exception("handle_message failed")
         raise HTTPException(
             status_code=500,
-            detail={"error": "ai_unavailable", "message": "The AI service is temporarily unavailable."},
+            detail={
+                "error": "ai_unavailable",
+                "message": "The AI service is temporarily unavailable.",
+            },
         ) from e

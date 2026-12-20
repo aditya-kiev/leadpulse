@@ -1,11 +1,10 @@
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from httpx import AsyncClient, ASGITransport
 
 from app.main import app
-from app.config.settings import settings
 from app.services.auth import (
     check_jwt_secret_configured,
     create_access_token,
@@ -52,6 +51,7 @@ async def _clean_login_rate_limit_state():
 
 
 # --- Unit tests for auth service ---
+
 
 class TestAuthService:
     def test_hash_and_verify_password(self):
@@ -106,6 +106,7 @@ class TestAuthService:
 
 # --- Integration tests for auth API ---
 
+
 class TestAuthAPI:
     @pytest.mark.asyncio
     async def test_login_success(self, client):
@@ -114,9 +115,9 @@ class TestAuthAPI:
         org_id = uuid4()
         password_hash = hash_password("correct-password")
 
-        mock_user = MagicMock(spec=[
-            "id", "email", "password_hash", "role", "organization_id", "is_active"
-        ])
+        mock_user = MagicMock(
+            spec=["id", "email", "password_hash", "role", "organization_id", "is_active"]
+        )
         mock_user.id = uid
         mock_user.email = "admin@test.com"
         mock_user.password_hash = password_hash
@@ -125,11 +126,16 @@ class TestAuthAPI:
         mock_user.is_active = True
 
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user):
-                response = await client.post("/auth/login", json={
-                    "email": "admin@test.com",
-                    "password": "correct-password",
-                })
+            with patch(
+                "app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user
+            ):
+                response = await client.post(
+                    "/auth/login",
+                    json={
+                        "email": "admin@test.com",
+                        "password": "correct-password",
+                    },
+                )
                 assert response.status_code == 200
                 data = response.json()
                 assert "access_token" in data
@@ -148,11 +154,16 @@ class TestAuthAPI:
         mock_user.is_active = True
 
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user):
-                response = await client.post("/auth/login", json={
-                    "email": "admin@test.com",
-                    "password": "wrong-password",
-                })
+            with patch(
+                "app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user
+            ):
+                response = await client.post(
+                    "/auth/login",
+                    json={
+                        "email": "admin@test.com",
+                        "password": "wrong-password",
+                    },
+                )
                 assert response.status_code == 401
 
     @pytest.mark.asyncio
@@ -165,11 +176,16 @@ class TestAuthAPI:
         mock_user.is_active = False
 
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user):
-                response = await client.post("/auth/login", json={
-                    "email": "disabled@test.com",
-                    "password": "correct-password",
-                })
+            with patch(
+                "app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=mock_user
+            ):
+                response = await client.post(
+                    "/auth/login",
+                    json={
+                        "email": "disabled@test.com",
+                        "password": "correct-password",
+                    },
+                )
                 assert response.status_code == 403
 
     @pytest.mark.asyncio
@@ -185,10 +201,15 @@ class TestAuthAPI:
         mock_user.organization_id = uuid4()
 
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.auth.get_user_by_id", new_callable=AsyncMock, return_value=mock_user):
-                response = await client.post("/auth/refresh", json={
-                    "refresh_token": refresh,
-                })
+            with patch(
+                "app.api.auth.get_user_by_id", new_callable=AsyncMock, return_value=mock_user
+            ):
+                response = await client.post(
+                    "/auth/refresh",
+                    json={
+                        "refresh_token": refresh,
+                    },
+                )
                 assert response.status_code == 200
                 data = response.json()
                 assert "access_token" in data
@@ -203,9 +224,12 @@ class TestAuthAPI:
         uid = uuid4()
         access = create_access_token(uid, "org_admin")
 
-        response = await client.post("/auth/refresh", json={
-            "refresh_token": access,
-        })
+        response = await client.post(
+            "/auth/refresh",
+            json={
+                "refresh_token": access,
+            },
+        )
         assert response.status_code == 401
 
     @pytest.mark.asyncio
@@ -221,12 +245,17 @@ class TestAuthAPI:
 
         with patch("app.config.settings.settings.auth_enabled", True):
             with patch("app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=None):
-                with patch("app.api.auth.create_user", new_callable=AsyncMock, return_value=mock_user):
-                    response = await client.post("/auth/register", json={
-                        "email": "new@test.com",
-                        "password": "secure-password",
-                        "display_name": "New User",
-                    })
+                with patch(
+                    "app.api.auth.create_user", new_callable=AsyncMock, return_value=mock_user
+                ):
+                    response = await client.post(
+                        "/auth/register",
+                        json={
+                            "email": "new@test.com",
+                            "password": "secure-password",
+                            "display_name": "New User",
+                        },
+                    )
                     assert response.status_code == 200
                     data = response.json()
                     assert data["email"] == "new@test.com"
@@ -236,12 +265,17 @@ class TestAuthAPI:
     async def test_register_duplicate_email(self, client):
         """POST /auth/register with existing email returns 409."""
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=MagicMock()):
-                response = await client.post("/auth/register", json={
-                    "email": "existing@test.com",
-                    "password": "secure-password",
-                    "display_name": "Existing",
-                })
+            with patch(
+                "app.api.auth.get_user_by_email", new_callable=AsyncMock, return_value=MagicMock()
+            ):
+                response = await client.post(
+                    "/auth/register",
+                    json={
+                        "email": "existing@test.com",
+                        "password": "secure-password",
+                        "display_name": "Existing",
+                    },
+                )
                 assert response.status_code == 409
 
     @pytest.mark.asyncio
@@ -251,9 +285,9 @@ class TestAuthAPI:
         org_id = uuid4()
         token = create_access_token(uid, "org_admin", org_id)
 
-        mock_user = MagicMock(spec=[
-            "id", "email", "display_name", "role", "organization_id", "is_active"
-        ])
+        mock_user = MagicMock(
+            spec=["id", "email", "display_name", "role", "organization_id", "is_active"]
+        )
         mock_user.id = uid
         mock_user.email = "admin@test.com"
         mock_user.display_name = "Admin User"
@@ -264,8 +298,12 @@ class TestAuthAPI:
         with patch("app.config.settings.settings.auth_enabled", True):
             # Both deps.py and auth.py import get_user_by_id from app.services.auth;
             # patch the reference in both modules so the auth flow works end-to-end
-            with patch("app.api.deps.get_user_by_id", new_callable=AsyncMock, return_value=mock_user):
-                with patch("app.api.auth.get_user_by_id", new_callable=AsyncMock, return_value=mock_user):
+            with patch(
+                "app.api.deps.get_user_by_id", new_callable=AsyncMock, return_value=mock_user
+            ):
+                with patch(
+                    "app.api.auth.get_user_by_id", new_callable=AsyncMock, return_value=mock_user
+                ):
                     response = await client.get(
                         "/auth/me",
                         headers={"Authorization": f"Bearer {token}"},
@@ -285,6 +323,7 @@ class TestAuthAPI:
 
 
 # --- Tenant isolation tests ---
+
 
 class TestTenantIsolation:
     @pytest.mark.asyncio
@@ -341,10 +380,16 @@ class TestTenantIsolation:
         mock_user.is_active = True
 
         with patch("app.config.settings.settings.auth_enabled", True):
-            with patch("app.api.deps.get_user_by_id", new_callable=AsyncMock, return_value=mock_user):
-                with patch("app.api.conversation.get_conversation", new_callable=AsyncMock, return_value=None):
+            with patch(
+                "app.api.deps.get_user_by_id", new_callable=AsyncMock, return_value=mock_user
+            ):
+                with patch(
+                    "app.api.conversation.get_conversation",
+                    new_callable=AsyncMock,
+                    return_value=None,
+                ):
                     response = await client.get(
-                        f"/conversation/test-session-org-b",
+                        "/conversation/test-session-org-b",
                         headers={"Authorization": f"Bearer {token}"},
                     )
                     assert response.status_code == 404
@@ -392,29 +437,38 @@ class TestTenantIsolation:
 
     def test_jwt_secret_guard_raises_when_auth_enabled_without_secret(self):
         """AUTH_ENABLED=true with an empty JWT_SECRET_KEY must fail fast."""
-        with patch("app.config.settings.settings.auth_enabled", True), \
-             patch("app.config.settings.settings.jwt_secret_key", ""):
+        with (
+            patch("app.config.settings.settings.auth_enabled", True),
+            patch("app.config.settings.settings.jwt_secret_key", ""),
+        ):
             with pytest.raises(RuntimeError, match="JWT_SECRET_KEY must be set"):
                 check_jwt_secret_configured()
 
     def test_jwt_secret_guard_ok_when_auth_enabled_with_secret(self):
         """AUTH_ENABLED=true with a JWT_SECRET_KEY set must not raise."""
-        with patch("app.config.settings.settings.auth_enabled", True), \
-             patch("app.config.settings.settings.jwt_secret_key", "test-secret"):
+        with (
+            patch("app.config.settings.settings.auth_enabled", True),
+            patch("app.config.settings.settings.jwt_secret_key", "test-secret"),
+        ):
             check_jwt_secret_configured()
 
     def test_jwt_secret_guard_ok_when_auth_disabled(self):
         """AUTH_ENABLED=false must never raise, regardless of JWT_SECRET_KEY."""
-        with patch("app.config.settings.settings.auth_enabled", False), \
-             patch("app.config.settings.settings.jwt_secret_key", ""):
+        with (
+            patch("app.config.settings.settings.auth_enabled", False),
+            patch("app.config.settings.settings.jwt_secret_key", ""),
+        ):
             check_jwt_secret_configured()
-        with patch("app.config.settings.settings.auth_enabled", False), \
-             patch("app.config.settings.settings.jwt_secret_key", "test-secret"):
+        with (
+            patch("app.config.settings.settings.auth_enabled", False),
+            patch("app.config.settings.settings.jwt_secret_key", "test-secret"),
+        ):
             check_jwt_secret_configured()
 
     def test_demo_token_secret_guard_raises_when_empty(self):
         """DEMO_TOKEN_SECRET empty must fail fast (demo endpoints always live)."""
         from app.main import check_demo_token_secret_configured
+
         with patch("app.config.settings.settings.demo_token_secret", ""):
             with pytest.raises(RuntimeError, match="DEMO_TOKEN_SECRET must be set"):
                 check_demo_token_secret_configured()
@@ -422,6 +476,7 @@ class TestTenantIsolation:
     def test_demo_token_secret_guard_ok_when_set(self):
         """DEMO_TOKEN_SECRET set must not raise."""
         from app.main import check_demo_token_secret_configured
+
         with patch("app.config.settings.settings.demo_token_secret", "some-secret"):
             check_demo_token_secret_configured()
 
@@ -433,7 +488,9 @@ class TestTenantIsolation:
         org_id = uuid4()
         session_id = "new-session-tenant"
 
-        mock_session = AsyncMock()
+        from sqlalchemy.ext.asyncio import AsyncSession
+
+        mock_session = AsyncMock(spec=AsyncSession)
 
         result = await create_conversation(mock_session, session_id, tenant_id=org_id)
         assert result is not None
@@ -490,12 +547,15 @@ class TestRegisterRealDB:
         try:
             with patch("app.config.settings.settings.auth_enabled", True):
                 with patch("app.database.session.async_session_factory", pg_session_factory):
-                    resp = await client.post("/auth/register", json={
-                        "email": email,
-                        "password": "secure-password-123",
-                        "display_name": "Reg User",
-                        "organization_name": org_name,
-                    })
+                    resp = await client.post(
+                        "/auth/register",
+                        json={
+                            "email": email,
+                            "password": "secure-password-123",
+                            "display_name": "Reg User",
+                            "organization_name": org_name,
+                        },
+                    )
             assert resp.status_code == 200, resp.text
             data = resp.json()
             assert data["email"] == email
@@ -506,17 +566,15 @@ class TestRegisterRealDB:
             user_id = data["user_id"]
 
             async with pg_session_factory() as session:
-                org = (await session.execute(
-                    select(Organization).where(Organization.id == org_id)
-                )).scalar_one_or_none()
+                org = (
+                    await session.execute(select(Organization).where(Organization.id == org_id))
+                ).scalar_one_or_none()
                 assert org is not None, "an Organization row must exist in Postgres"
                 assert org.name == org_name
                 assert org.slug == org_name.lower().replace(" ", "-")
                 assert org.billing_status == "trialing"
 
-                user = (await session.execute(
-                    select(User).where(User.id == user_id)
-                )).scalar_one()
+                user = (await session.execute(select(User).where(User.id == user_id))).scalar_one()
                 assert str(user.organization_id) == org_id, "user must be linked to the org"
                 assert user.role == "org_admin"
         finally:
@@ -526,18 +584,20 @@ class TestRegisterRealDB:
     async def test_register_without_org_name_returns_none_org(self, client, pg_session_factory):
         """Backward compat: register with no organization_name still works and
         returns organization_id=None (no org created)."""
-        from app.database.models import User
 
         user_id = None
         email = f"reg-norg-{uuid4().hex[:8]}@test.local"
         try:
             with patch("app.config.settings.settings.auth_enabled", True):
                 with patch("app.database.session.async_session_factory", pg_session_factory):
-                    resp = await client.post("/auth/register", json={
-                        "email": email,
-                        "password": "secure-password-123",
-                        "display_name": "No Org User",
-                    })
+                    resp = await client.post(
+                        "/auth/register",
+                        json={
+                            "email": email,
+                            "password": "secure-password-123",
+                            "display_name": "No Org User",
+                        },
+                    )
             assert resp.status_code == 200, resp.text
             data = resp.json()
             assert data["organization_id"] is None
@@ -549,7 +609,7 @@ class TestRegisterRealDB:
     async def test_register_duplicate_org_name_gets_unique_slug(self, client, pg_session_factory):
         """Two registrations with the same org name must produce distinct slugs
         (the second gets a -2 suffix), never a unique-constraint crash."""
-        from app.database.models import Organization, User
+        from app.database.models import Organization
 
         user_ids = []
         org_ids = []
@@ -559,14 +619,24 @@ class TestRegisterRealDB:
         try:
             with patch("app.config.settings.settings.auth_enabled", True):
                 with patch("app.database.session.async_session_factory", pg_session_factory):
-                    r1 = await client.post("/auth/register", json={
-                        "email": email1, "password": "p12345678", "display_name": "A",
-                        "organization_name": org_name,
-                    })
-                    r2 = await client.post("/auth/register", json={
-                        "email": email2, "password": "p12345678", "display_name": "B",
-                        "organization_name": org_name,
-                    })
+                    r1 = await client.post(
+                        "/auth/register",
+                        json={
+                            "email": email1,
+                            "password": "p12345678",
+                            "display_name": "A",
+                            "organization_name": org_name,
+                        },
+                    )
+                    r2 = await client.post(
+                        "/auth/register",
+                        json={
+                            "email": email2,
+                            "password": "p12345678",
+                            "display_name": "B",
+                            "organization_name": org_name,
+                        },
+                    )
             assert r1.status_code == 200, r1.text
             assert r2.status_code == 200, r2.text
             org_ids = [r1.json()["organization_id"], r2.json()["organization_id"]]
@@ -574,12 +644,18 @@ class TestRegisterRealDB:
             assert len(set(org_ids)) == 2, "two registrations must yield two distinct orgs"
 
             async with pg_session_factory() as session:
-                slugs = [o.slug for o in (await session.execute(
-                    select(Organization).where(Organization.id.in_(org_ids))
-                )).scalars().all()]
+                slugs = [
+                    o.slug
+                    for o in (
+                        await session.execute(
+                            select(Organization).where(Organization.id.in_(org_ids))
+                        )
+                    )
+                    .scalars()
+                    .all()
+                ]
             base = org_name.lower().replace(" ", "-")
             assert slugs[0] == base
             assert slugs[1] == f"{base}-2"
         finally:
             await self._cleanup(pg_session_factory, user_ids=user_ids, org_ids=org_ids)
-

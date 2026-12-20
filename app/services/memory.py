@@ -4,7 +4,11 @@ from uuid import UUID
 
 from app.database.crud import get_conversation, update_conversation, create_conversation
 from app.database.session import async_session_factory
-from app.services.redis import cache_session_state, get_cached_session_state, invalidate_session_cache
+from app.services.redis import (
+    cache_session_state,
+    get_cached_session_state,
+    invalidate_session_cache,
+)
 
 logger = logging.getLogger(__name__)
 

@@ -25,19 +25,23 @@ def _stub_get_available_slots(days_ahead: int) -> list[dict]:
             continue
         for hour in [9, 10, 11, 13, 14, 15, 16]:
             slot_time = day.replace(hour=hour, minute=0, second=0, microsecond=0)
-            slots.append({
-                "datetime": slot_time.isoformat(),
-                "label": slot_time.strftime("%A, %B %d at %I:%M %p UTC"),
-            })
+            slots.append(
+                {
+                    "datetime": slot_time.isoformat(),
+                    "label": slot_time.strftime("%A, %B %d at %I:%M %p UTC"),
+                }
+            )
     return slots
 
 
 # ── Calendly API ─────────────────────────────────────────────────────────────
 
-_calendly_headers = lambda: {
-    "Authorization": f"Bearer {settings.calendly_api_key}",
-    "Content-Type": "application/json",
-}
+
+def _calendly_headers():
+    return {
+        "Authorization": f"Bearer {settings.calendly_api_key}",
+        "Content-Type": "application/json",
+    }
 
 
 def _get_event_type_uuid() -> str | None:
@@ -53,7 +57,9 @@ async def _calendly_get_available_slots(days_ahead: int) -> list[dict]:
         return _stub_get_available_slots(days_ahead)
 
     start_time = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
-    end_time = (datetime.now(timezone.utc) + timedelta(days=days_ahead)).isoformat().replace("+00:00", "Z")
+    end_time = (
+        (datetime.now(timezone.utc) + timedelta(days=days_ahead)).isoformat().replace("+00:00", "Z")
+    )
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
@@ -72,10 +78,12 @@ async def _calendly_get_available_slots(days_ahead: int) -> list[dict]:
         slots = []
         for item in data.get("collection", []):
             dt = datetime.fromisoformat(item["start_time"].replace("Z", "+00:00"))
-            slots.append({
-                "datetime": item["start_time"],
-                "label": dt.strftime("%A, %B %d at %I:%M %p %Z"),
-            })
+            slots.append(
+                {
+                    "datetime": item["start_time"],
+                    "label": dt.strftime("%A, %B %d at %I:%M %p %Z"),
+                }
+            )
         return slots
 
     except Exception as e:
@@ -170,6 +178,7 @@ async def check_booking_status(session_id: str) -> dict:
 
 
 # ── Public API (auto-select backend) ─────────────────────────────────────────
+
 
 async def get_available_slots(days_ahead: int = 14) -> list[dict]:
     if settings.calendly_api_key:

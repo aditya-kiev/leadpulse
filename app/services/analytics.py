@@ -167,8 +167,9 @@ async def run_daily_rollup() -> int:
 
 async def _get_active_orgs() -> list[UUID]:
     from app.database.models import Organization
+
     async with async_session_factory() as session:
         result = await session.execute(
-            select(Organization.id).where(Organization.is_active == True)
+            select(Organization.id).where(Organization.is_active.is_(True))
         )
         return [row[0] for row in result.all()]

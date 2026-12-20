@@ -85,6 +85,7 @@ def _signed_header(payload: bytes, secret: str, timestamp: int | None = None) ->
 
 # ── Model defaults ─────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_new_org_defaults_to_trialing(pg_session_factory):
     org_id = None
@@ -93,9 +94,9 @@ async def test_new_org_defaults_to_trialing(pg_session_factory):
         from app.database.models import Organization
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "trialing"
             assert org.billing_provider_customer_id is None
             assert org.last_payment_at is None
@@ -106,6 +107,7 @@ async def test_new_org_defaults_to_trialing(pg_session_factory):
 
 
 # ── is_billing_current ─────────────────────────────────────────────────────
+
 
 class TestIsBillingCurrent:
     @pytest.mark.parametrize("status", ["trialing", "active"])
@@ -134,6 +136,7 @@ class TestIsBillingCurrent:
 
 # ── Real-PG service mutations ──────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_mark_paid_sets_active_and_due_date(pg_session_factory):
     from app.database.models import Organization
@@ -143,16 +146,16 @@ async def test_mark_paid_sets_active_and_due_date(pg_session_factory):
     try:
         org_id = await _seed_org(pg_session_factory, slug=f"bill-paid-{uuid4().hex[:8]}")
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             await mark_org_paid(session, org, provider_customer_id="cus_123")
             await session.commit()
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "active"
             assert org.billing_provider_customer_id == "cus_123"
             assert org.last_payment_at is not None
@@ -172,18 +175,18 @@ async def test_status_mutations_suspend_and_reactivate(pg_session_factory):
     try:
         org_id = await _seed_org(pg_session_factory, slug=f"bill-cycle-{uuid4().hex[:8]}")
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             await mark_org_past_due(session, org)
             await suspend_org(session, org)
             await reactivate_org(session, org)
             await session.commit()
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "active"
             assert org.last_payment_at is not None
             assert org.next_payment_due_at is not None
@@ -210,9 +213,9 @@ async def test_widget_key_rejects_suspended_org_real_db(pg_session_factory):
         assert found is None, "suspended org widget key must not resolve"
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.is_active is True, "is_active must stay True"
             assert org.billing_status == "suspended"
     finally:
@@ -241,11 +244,10 @@ async def test_widget_key_still_resolves_active_org_real_db(pg_session_factory):
 
 # ── list_overdue ───────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_list_overdue_real_db(pg_session_factory):
     from datetime import datetime, timedelta
-    from sqlalchemy import select
-    from app.database.models import Organization
     from app.services.billing import list_overdue_orgs
 
     overdue_id = active_id = suspended_id = None
@@ -285,6 +287,7 @@ async def test_list_overdue_real_db(pg_session_factory):
 
 # ── CLI ────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_cli_mark_paid_suspend_reactivate_real_db(pg_session_factory):
     sys_path = _import_manage_billing()
@@ -297,28 +300,42 @@ async def test_cli_mark_paid_suspend_reactivate_real_db(pg_session_factory):
         org_id = await _seed_org(pg_session_factory, slug=slug)
 
         with patch("app.database.session.async_session_factory", pg_session_factory):
-            rc = await manage.run_cmd(SimpleNamespace(
-                list_overdue=False, mark_paid=True, mark_past_due=False,
-                suspend=False, reactivate=False, ref=slug, customer_id="cus_cli",
-            ))
+            rc = await manage.run_cmd(
+                SimpleNamespace(
+                    list_overdue=False,
+                    mark_paid=True,
+                    mark_past_due=False,
+                    suspend=False,
+                    reactivate=False,
+                    ref=slug,
+                    customer_id="cus_cli",
+                )
+            )
             assert rc == 0
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.slug == slug)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.slug == slug))
+            ).scalar_one()
             assert org.billing_status == "active"
             assert org.billing_provider_customer_id == "cus_cli"
 
         with patch("app.database.session.async_session_factory", pg_session_factory):
-            rc = await manage.run_cmd(SimpleNamespace(
-                list_overdue=False, mark_paid=False, mark_past_due=False,
-                suspend=True, reactivate=False, ref=slug, customer_id=None,
-            ))
+            rc = await manage.run_cmd(
+                SimpleNamespace(
+                    list_overdue=False,
+                    mark_paid=False,
+                    mark_past_due=False,
+                    suspend=True,
+                    reactivate=False,
+                    ref=slug,
+                    customer_id=None,
+                )
+            )
             assert rc == 0
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.slug == slug)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.slug == slug))
+            ).scalar_one()
             assert org.billing_status == "suspended"
     finally:
         await _cleanup_org(pg_session_factory, org_id)
@@ -327,6 +344,7 @@ async def test_cli_mark_paid_suspend_reactivate_real_db(pg_session_factory):
 @pytest.mark.asyncio
 async def test_cli_list_overdue_real_db(pg_session_factory):
     from datetime import datetime, timedelta
+
     manage = _import_manage_billing()["manage"]
 
     overdue_id = None
@@ -347,12 +365,15 @@ async def test_cli_list_overdue_real_db(pg_session_factory):
 
 def _import_manage_billing():
     import sys
+
     sys.path.insert(0, ".")
     from scripts import manage_billing as manage
+
     return {"manage": manage}
 
 
 # ── Stripe webhook ─────────────────────────────────────────────────────────
+
 
 @pytest.fixture
 async def billing_client(pg_session_factory):
@@ -397,9 +418,11 @@ async def test_webhook_404_when_disabled(billing_client, pg_session_factory):
 @pytest.mark.asyncio
 async def test_webhook_rejects_forged_signature(billing_client):
     payload = _event("checkout.session.completed", customer="cus_forged")
-    with patch("app.config.settings.settings.stripe_enabled", True), \
-         patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-         patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+    with (
+        patch("app.config.settings.settings.stripe_enabled", True),
+        patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+        patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+    ):
         resp = await billing_client.post(
             "/billing/webhook",
             content=payload,
@@ -410,10 +433,14 @@ async def test_webhook_rejects_forged_signature(billing_client):
 
 @pytest.mark.asyncio
 async def test_webhook_missing_signature_header(billing_client):
-    with patch("app.config.settings.settings.stripe_enabled", True), \
-         patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-         patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
-        resp = await billing_client.post("/billing/webhook", content=_event("checkout.session.completed"))
+    with (
+        patch("app.config.settings.settings.stripe_enabled", True),
+        patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+        patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+    ):
+        resp = await billing_client.post(
+            "/billing/webhook", content=_event("checkout.session.completed")
+        )
     assert resp.status_code == 400, resp.text
 
 
@@ -424,11 +451,15 @@ async def test_webhook_checkout_session_completed_marks_paid(billing_client, pg_
     org_id = None
     try:
         org_id = await _seed_org(pg_session_factory, slug=f"bill-webhook-{uuid4().hex[:8]}")
-        payload = _event("checkout.session.completed", client_reference_id=org_id, customer="cus_paid")
+        payload = _event(
+            "checkout.session.completed", client_reference_id=org_id, customer="cus_paid"
+        )
 
-        with patch("app.config.settings.settings.stripe_enabled", True), \
-             patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-             patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+        with (
+            patch("app.config.settings.settings.stripe_enabled", True),
+            patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+            patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+        ):
             resp = await billing_client.post(
                 "/billing/webhook",
                 content=payload,
@@ -438,9 +469,9 @@ async def test_webhook_checkout_session_completed_marks_paid(billing_client, pg_
         assert resp.json()["handled"] is True
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "active"
             assert org.billing_provider_customer_id == "cus_paid"
             assert org.last_payment_at is not None
@@ -462,9 +493,11 @@ async def test_webhook_invoice_payment_failed_marks_past_due(billing_client, pg_
         )
         payload = _event("invoice.payment_failed", customer="cus_pd")
 
-        with patch("app.config.settings.settings.stripe_enabled", True), \
-             patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-             patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+        with (
+            patch("app.config.settings.settings.stripe_enabled", True),
+            patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+            patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+        ):
             resp = await billing_client.post(
                 "/billing/webhook",
                 content=payload,
@@ -473,9 +506,9 @@ async def test_webhook_invoice_payment_failed_marks_past_due(billing_client, pg_
         assert resp.status_code == 200, resp.text
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "past_due"
     finally:
         await _cleanup_org(pg_session_factory, org_id)
@@ -495,9 +528,11 @@ async def test_webhook_subscription_deleted_suspends(billing_client, pg_session_
         )
         payload = _event("customer.subscription.deleted", customer="cus_cancel")
 
-        with patch("app.config.settings.settings.stripe_enabled", True), \
-             patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-             patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+        with (
+            patch("app.config.settings.settings.stripe_enabled", True),
+            patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+            patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+        ):
             resp = await billing_client.post(
                 "/billing/webhook",
                 content=payload,
@@ -506,9 +541,9 @@ async def test_webhook_subscription_deleted_suspends(billing_client, pg_session_
         assert resp.status_code == 200, resp.text
 
         async with pg_session_factory() as session:
-            org = (await session.execute(
-                select(Organization).where(Organization.id == org_id)
-            )).scalar_one()
+            org = (
+                await session.execute(select(Organization).where(Organization.id == org_id))
+            ).scalar_one()
             assert org.billing_status == "suspended"
             assert org.is_active is True
     finally:
@@ -516,15 +551,19 @@ async def test_webhook_subscription_deleted_suspends(billing_client, pg_session_
 
 
 @pytest.mark.asyncio
-async def test_webhook_unknown_event_type_acknowledged_not_handled(billing_client, pg_session_factory):
+async def test_webhook_unknown_event_type_acknowledged_not_handled(
+    billing_client, pg_session_factory
+):
     org_id = None
     try:
         org_id = await _seed_org(pg_session_factory, slug=f"bill-unhandled-{uuid4().hex[:8]}")
         payload = _event("payment_intent.succeeded", client_reference_id=org_id, customer="cus_x")
 
-        with patch("app.config.settings.settings.stripe_enabled", True), \
-             patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-             patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+        with (
+            patch("app.config.settings.settings.stripe_enabled", True),
+            patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+            patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+        ):
             resp = await billing_client.post(
                 "/billing/webhook",
                 content=payload,
@@ -540,9 +579,11 @@ async def test_webhook_unknown_event_type_acknowledged_not_handled(billing_clien
 @pytest.mark.asyncio
 async def test_webhook_unknown_org_acknowledged_not_handled(billing_client):
     payload = _event("checkout.session.completed", customer="cus_ghost")
-    with patch("app.config.settings.settings.stripe_enabled", True), \
-         patch("app.config.settings.settings.stripe_api_key", "sk_test_x"), \
-         patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET):
+    with (
+        patch("app.config.settings.settings.stripe_enabled", True),
+        patch("app.config.settings.settings.stripe_api_key", "sk_test_x"),
+        patch("app.config.settings.settings.stripe_webhook_secret", WH_SECRET),
+    ):
         resp = await billing_client.post(
             "/billing/webhook",
             content=payload,

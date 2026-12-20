@@ -9,9 +9,16 @@ from app.agent.nodes.helpers import log_fingerprint, safe_text
 
 logger = logging.getLogger("graph.node.objection_handling")
 
-_OBJECTION_TYPES = frozenset({
-    "pricing", "timing", "trust", "competition", "need", "authority",
-})
+_OBJECTION_TYPES = frozenset(
+    {
+        "pricing",
+        "timing",
+        "trust",
+        "competition",
+        "need",
+        "authority",
+    }
+)
 
 
 def create_objection_handling_node(model: ChatGoogleGenerativeAI):
@@ -19,7 +26,9 @@ def create_objection_handling_node(model: ChatGoogleGenerativeAI):
         user_msgs = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
         raw_last = user_msgs[-1].content if user_msgs else ""
         user_message = safe_text(raw_last)
-        logger.info("NODE objection_handling ENTERED: user_message=%s", log_fingerprint(user_message))
+        logger.info(
+            "NODE objection_handling ENTERED: user_message=%s", log_fingerprint(user_message)
+        )
 
         # Read objection_type already computed by handle_next (keyword pre-filter
         # or LLM) — no need to re-detect from scratch.
@@ -32,21 +41,31 @@ def create_objection_handling_node(model: ChatGoogleGenerativeAI):
                 "current_node": "objection_handling",
             }
 
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(state.get("vertical")).OBJECTION_HANDLING_SYSTEM_PROMPT.format(
-                objection_type=objection_type,
-                lead_name=state.get("lead_name", "there"),
-                company_name=state.get("company_name", "your company"),
-                industry=state.get("industry", "your industry"),
-                budget=state.get("budget", "not specified"),
-                timeline=state.get("timeline", "not specified"),
-                problem_statement=state.get("problem_statement", "not specified"),
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(
+                        state.get("vertical")
+                    ).OBJECTION_HANDLING_SYSTEM_PROMPT.format(
+                        objection_type=objection_type,
+                        lead_name=state.get("lead_name", "there"),
+                        company_name=state.get("company_name", "your company"),
+                        industry=state.get("industry", "your industry"),
+                        budget=state.get("budget", "not specified"),
+                        timeline=state.get("timeline", "not specified"),
+                        problem_statement=state.get("problem_statement", "not specified"),
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         response_text = safe_text(response.content)
-        logger.info("NODE objection_handling EXIT: type=%s response=%s", objection_type, log_fingerprint(response_text))
+        logger.info(
+            "NODE objection_handling EXIT: type=%s response=%s",
+            objection_type,
+            log_fingerprint(response_text),
+        )
 
         return {
             "messages": [AIMessage(content=response.content)],

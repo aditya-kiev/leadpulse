@@ -25,12 +25,15 @@ async def retry_with_backoff(
         except Exception as e:
             last_exc = e
             if attempt < max_retries:
-                delay = min(base_delay * (backoff_factor ** attempt), max_delay)
+                delay = min(base_delay * (backoff_factor**attempt), max_delay)
                 jitter = random.uniform(0, delay * 0.1)
                 total = delay + jitter
                 logger.warning(
                     "retry attempt %d/%d failed: %s — retrying in %.2fs",
-                    attempt + 1, max_retries, e, total,
+                    attempt + 1,
+                    max_retries,
+                    e,
+                    total,
                 )
                 await asyncio.sleep(total)
     raise last_exc

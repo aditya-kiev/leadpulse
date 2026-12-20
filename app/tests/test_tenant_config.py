@@ -47,16 +47,21 @@ async def _seed_tenant(factory, *, slug: str, vertical: str, business_name: str)
         await session.flush()
         org_id = str(org.id)
         with patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY):
-            session.add(CRMConfig(
-                organization_id=org.id,
-                integration_type="gemini",
-                config=encrypt_json({
-                    "api_key": f"key-{slug}",
-                    "vertical": vertical,
-                    "business_name": business_name,
-                }, tenant_id=org.id),
-                is_active=True,
-            ))
+            session.add(
+                CRMConfig(
+                    organization_id=org.id,
+                    integration_type="gemini",
+                    config=encrypt_json(
+                        {
+                            "api_key": f"key-{slug}",
+                            "vertical": vertical,
+                            "business_name": business_name,
+                        },
+                        tenant_id=org.id,
+                    ),
+                    is_active=True,
+                )
+            )
         await session.commit()
     return org_id
 
@@ -79,10 +84,14 @@ async def test_resolve_tenant_config_returns_full_row(pg_session_factory):
             vertical="real_estate",
             business_name="Bella Vista Realty",
         )
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY):
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY),
+        ):
             cfg = await resolve_tenant_config(org_id)
-        assert cfg.get("api_key") == f"key-cfg-full-{org_id}" or cfg.get("api_key").startswith("key-cfg-full-"), cfg
+        assert cfg.get("api_key") == f"key-cfg-full-{org_id}" or cfg.get("api_key").startswith(
+            "key-cfg-full-"
+        ), cfg
         assert cfg.get("vertical") == "real_estate", cfg
         assert cfg.get("business_name") == "Bella Vista Realty", cfg
     finally:
@@ -105,12 +114,16 @@ async def test_qualification_scores_two_tenants_with_own_verticals(pg_session_fa
     org_re = org_ins = None
     try:
         org_re = await _seed_tenant(
-            pg_session_factory, slug=f"q-re-{uuid4().hex[:8]}",
-            vertical="real_estate", business_name="Bella Vista Realty",
+            pg_session_factory,
+            slug=f"q-re-{uuid4().hex[:8]}",
+            vertical="real_estate",
+            business_name="Bella Vista Realty",
         )
         org_ins = await _seed_tenant(
-            pg_session_factory, slug=f"q-ins-{uuid4().hex[:8]}",
-            vertical="insurance", business_name="Acme Insurance",
+            pg_session_factory,
+            slug=f"q-ins-{uuid4().hex[:8]}",
+            vertical="insurance",
+            business_name="Acme Insurance",
         )
 
         mock_model = AsyncMock()
@@ -118,30 +131,32 @@ async def test_qualification_scores_two_tenants_with_own_verticals(pg_session_fa
         node = create_qualification_node(mock_model)
 
         async def _run(org_id):
-            return await node({
-                "session_id": f"sess-{uuid4().hex[:8]}",
-                "tenant_id": org_id,
-                "vertical": "real_estate" if org_id == org_re else "insurance",
-                "business_name": "Bella Vista Realty" if org_id == org_re else "Acme Insurance",
-                "lead_name": "Alice",
-                "company_name": "Acme LLC",
-                "industry": "Real Estate" if org_id == org_re else "Insurance",
-                "budget": 100,
-                "timeline": "ASAP",
-                "problem_statement": "We need a new policy and a thorough comparison of options and pricing across providers.",
-                "lead_intent": "purchase",
-                "lead_type": "individual" if org_id == org_ins else "company",
-                "messages": [],
-                "conversation_history": [
-                    {"role": "user", "content": "Hi, I'm interested."},
-                    {"role": "assistant", "content": "Great, tell me more."},
-                ],
-                "qualification_score": None,
-                "lead_status": None,
-                "current_node": "qualification",
-                "next_action": None,
-                "conversation_stage": "collecting",
-            })
+            return await node(
+                {
+                    "session_id": f"sess-{uuid4().hex[:8]}",
+                    "tenant_id": org_id,
+                    "vertical": "real_estate" if org_id == org_re else "insurance",
+                    "business_name": "Bella Vista Realty" if org_id == org_re else "Acme Insurance",
+                    "lead_name": "Alice",
+                    "company_name": "Acme LLC",
+                    "industry": "Real Estate" if org_id == org_re else "Insurance",
+                    "budget": 100,
+                    "timeline": "ASAP",
+                    "problem_statement": "We need a new policy and a thorough comparison of options and pricing across providers.",
+                    "lead_intent": "purchase",
+                    "lead_type": "individual" if org_id == org_ins else "company",
+                    "messages": [],
+                    "conversation_history": [
+                        {"role": "user", "content": "Hi, I'm interested."},
+                        {"role": "assistant", "content": "Great, tell me more."},
+                    ],
+                    "qualification_score": None,
+                    "lead_status": None,
+                    "current_node": "qualification",
+                    "next_action": None,
+                    "conversation_stage": "collecting",
+                }
+            )
 
         out_re = await _run(org_re)
         out_ins = await _run(org_ins)
@@ -171,8 +186,10 @@ async def test_run_agent_threads_tenant_vertical_into_state(pg_session_factory):
     org_id = None
     try:
         org_id = await _seed_tenant(
-            pg_session_factory, slug=f"cfg-thread-{uuid4().hex[:8]}",
-            vertical="insurance", business_name="Acme Insurance",
+            pg_session_factory,
+            slug=f"cfg-thread-{uuid4().hex[:8]}",
+            vertical="insurance",
+            business_name="Acme Insurance",
         )
         captured = {}
 
@@ -187,11 +204,15 @@ async def test_run_agent_threads_tenant_vertical_into_state(pg_session_factory):
 
         fake = FakeGraph()
 
-        with patch.object(graph_mod, "get_graph", return_value=fake), \
-             patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY), \
-             patch.object(graph_mod.memory_service, "load_state", new_callable=AsyncMock) as mock_load, \
-             patch.object(graph_mod, "get_last_usage", return_value=None):
+        with (
+            patch.object(graph_mod, "get_graph", return_value=fake),
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY),
+            patch.object(
+                graph_mod.memory_service, "load_state", new_callable=AsyncMock
+            ) as mock_load,
+            patch.object(graph_mod, "get_last_usage", return_value=None),
+        ):
             mock_load.return_value = None
             await graph_mod.run_agent(f"sess-{uuid4().hex[:8]}", "Hello", tenant_id=org_id)
 

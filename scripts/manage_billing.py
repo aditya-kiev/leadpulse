@@ -15,6 +15,7 @@ Can be run either way (no PYTHONPATH needed):
 
 Requires DATABASE_URL (or .env).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -25,7 +26,9 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger("manage_billing")
 
 
@@ -64,8 +67,10 @@ async def run_cmd(args: argparse.Namespace) -> int:
                 return 0
             print(f"{len(overdue)} overdue subscription(s):")
             for org in overdue:
-                print(f"  - {org.slug}  status={org.billing_status}  "
-                      f"next_payment_due_at={org.next_payment_due_at}")
+                print(
+                    f"  - {org.slug}  status={org.billing_status}  "
+                    f"next_payment_due_at={org.next_payment_due_at}"
+                )
             return 0
 
         org = await get_organization_by_id_or_slug(session, args.ref)
@@ -90,10 +95,12 @@ async def run_cmd(args: argparse.Namespace) -> int:
             return 1
 
         await session.commit()
-        print(f"Organization {org.slug} ({org.id}) {action}: "
-              f"billing_status={org.billing_status}, "
-              f"last_payment_at={org.last_payment_at}, "
-              f"next_payment_due_at={org.next_payment_due_at}")
+        print(
+            f"Organization {org.slug} ({org.id}) {action}: "
+            f"billing_status={org.billing_status}, "
+            f"last_payment_at={org.last_payment_at}, "
+            f"next_payment_due_at={org.next_payment_due_at}"
+        )
         return 0
 
 
@@ -103,18 +110,32 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--list-overdue", action="store_true",
-                       help="List orgs past next_payment_due_at that are not suspended")
-    group.add_argument("--mark-paid", dest="mark_paid", action="store_true",
-                       help="Mark the org active (status=active, last_payment_at=now, due=+30d)")
-    group.add_argument("--mark-past-due", dest="mark_past_due", action="store_true",
-                       help="Mark the org past_due")
-    group.add_argument("--suspend", action="store_true",
-                       help="Suspend the org (widget stops serving)")
-    group.add_argument("--reactivate", action="store_true",
-                       help="Re-activate the org (status=active, fresh +30d due date)")
+    group.add_argument(
+        "--list-overdue",
+        action="store_true",
+        help="List orgs past next_payment_due_at that are not suspended",
+    )
+    group.add_argument(
+        "--mark-paid",
+        dest="mark_paid",
+        action="store_true",
+        help="Mark the org active (status=active, last_payment_at=now, due=+30d)",
+    )
+    group.add_argument(
+        "--mark-past-due", dest="mark_past_due", action="store_true", help="Mark the org past_due"
+    )
+    group.add_argument(
+        "--suspend", action="store_true", help="Suspend the org (widget stops serving)"
+    )
+    group.add_argument(
+        "--reactivate",
+        action="store_true",
+        help="Re-activate the org (status=active, fresh +30d due date)",
+    )
     parser.add_argument("ref", nargs="?", help="Organization slug or UUID (for mutation actions)")
-    parser.add_argument("--customer-id", help="Stripe customer id to store on the org (with --mark-paid)")
+    parser.add_argument(
+        "--customer-id", help="Stripe customer id to store on the org (with --mark-paid)"
+    )
     return parser.parse_args(argv)
 
 

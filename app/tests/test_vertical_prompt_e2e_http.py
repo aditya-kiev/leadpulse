@@ -68,19 +68,21 @@ async def _seed_tenant(factory, *, slug, api_key, vertical, business_name):
         await session.flush()
         org_id = org.id
         with patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY):
-            session.add(CRMConfig(
-                organization_id=org_id,
-                integration_type="gemini",
-                config=encrypt_json(
-                    {
-                        "api_key": api_key,
-                        "vertical": vertical,
-                        "business_name": business_name,
-                    },
-                    tenant_id=org_id,
-                ),
-                is_active=True,
-            ))
+            session.add(
+                CRMConfig(
+                    organization_id=org_id,
+                    integration_type="gemini",
+                    config=encrypt_json(
+                        {
+                            "api_key": api_key,
+                            "vertical": vertical,
+                            "business_name": business_name,
+                        },
+                        tenant_id=org_id,
+                    ),
+                    is_active=True,
+                )
+            )
         await session.commit()
     return org_id
 
@@ -108,12 +110,18 @@ async def test_each_tenant_gets_own_key_vertical_and_cached_graph(client, pg_ses
     org_a = org_b = None
     try:
         org_a = await _seed_tenant(
-            pg_session_factory, slug=slug_a, api_key=key_a,
-            vertical="real_estate", business_name=biz_a,
+            pg_session_factory,
+            slug=slug_a,
+            api_key=key_a,
+            vertical="real_estate",
+            business_name=biz_a,
         )
         org_b = await _seed_tenant(
-            pg_session_factory, slug=slug_b, api_key=key_b,
-            vertical="insurance", business_name=biz_b,
+            pg_session_factory,
+            slug=slug_b,
+            api_key=key_b,
+            vertical="insurance",
+            business_name=biz_b,
         )
 
         built_keys: list = []
@@ -137,19 +145,23 @@ async def test_each_tenant_gets_own_key_vertical_and_cached_graph(client, pg_ses
             built_tenant_ids.append(kwargs.get("tenant_id"))
             return model
 
-        with patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=recording_model), \
-             patch.object(graph_mod, "RetryingGeminiModel", side_effect=passthrough_retry), \
-             patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.services.memory.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.webhook_rpm_limit", 0), \
-             patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY), \
-             patch.object(memory_service, "load_state", new_callable=AsyncMock, return_value=None):
+        with (
+            patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=recording_model),
+            patch.object(graph_mod, "RetryingGeminiModel", side_effect=passthrough_retry),
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.services.memory.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.webhook_rpm_limit", 0),
+            patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY),
+            patch.object(memory_service, "load_state", new_callable=AsyncMock, return_value=None),
+        ):
             resp_a = await client.post(
-                "/webhook/start", json={"channel": "web"},
+                "/webhook/start",
+                json={"channel": "web"},
                 headers={"X-Widget-Key": f"wk-{slug_a}"},
             )
             resp_b = await client.post(
-                "/webhook/start", json={"channel": "web"},
+                "/webhook/start",
+                json={"channel": "web"},
                 headers={"X-Widget-Key": f"wk-{slug_b}"},
             )
 
@@ -171,7 +183,9 @@ async def test_each_tenant_gets_own_key_vertical_and_cached_graph(client, pg_ses
         assert biz_a not in corpus_b, "tenant A's business_name leaked into B's prompts"
 
         # 4. two distinct cached tenant graphs; platform singleton untouched
-        assert graph_mod._agent_graph is None, "tenant traffic must not build the platform singleton"
+        assert graph_mod._agent_graph is None, (
+            "tenant traffic must not build the platform singleton"
+        )
         assert set(graph_mod._tenant_graphs) == {str(org_a), str(org_b)}
         assert graph_mod._tenant_graphs[str(org_a)] is not graph_mod._tenant_graphs[str(org_b)]
     finally:
@@ -195,8 +209,11 @@ async def test_stale_platform_singleton_never_served_to_tenant(client, pg_sessio
     org_id = None
     try:
         org_id = await _seed_tenant(
-            pg_session_factory, slug=slug, api_key=key,
-            vertical="real_estate", business_name=biz,
+            pg_session_factory,
+            slug=slug,
+            api_key=key,
+            vertical="real_estate",
+            business_name=biz,
         )
 
         built_keys: list = []
@@ -217,15 +234,18 @@ async def test_stale_platform_singleton_never_served_to_tenant(client, pg_sessio
         # already cleared the per-tenant caches for this test.
         graph_mod._agent_graph = object()
 
-        with patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=recording_model), \
-             patch.object(graph_mod, "RetryingGeminiModel", side_effect=lambda model, **kw: model), \
-             patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.services.memory.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.webhook_rpm_limit", 0), \
-             patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY), \
-             patch.object(memory_service, "load_state", new_callable=AsyncMock, return_value=None):
+        with (
+            patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=recording_model),
+            patch.object(graph_mod, "RetryingGeminiModel", side_effect=lambda model, **kw: model),
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.services.memory.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.webhook_rpm_limit", 0),
+            patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY),
+            patch.object(memory_service, "load_state", new_callable=AsyncMock, return_value=None),
+        ):
             resp = await client.post(
-                "/webhook/start", json={"channel": "web"},
+                "/webhook/start",
+                json={"channel": "web"},
                 headers={"X-Widget-Key": f"wk-{slug}"},
             )
 

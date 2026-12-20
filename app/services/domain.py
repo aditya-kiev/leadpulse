@@ -27,7 +27,7 @@ async def resolve_tenant_from_host(host: str | None) -> UUID | None:
                 and_(
                     Organization.custom_domain == host,
                     Organization.custom_domain_status == "verified",
-                    Organization.is_active == True,
+                    Organization.is_active.is_(True),
                 )
             )
         )
@@ -44,7 +44,7 @@ async def resolve_tenant_from_host(host: str | None) -> UUID | None:
             result = await session.execute(
                 select(Organization.id).where(
                     Organization.slug == slug,
-                    Organization.is_active == True,
+                    Organization.is_active.is_(True),
                 )
             )
             row = result.scalar_one_or_none()

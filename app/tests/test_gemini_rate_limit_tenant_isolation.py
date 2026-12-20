@@ -24,9 +24,7 @@ class _WouldBlock(AssertionError):
     """Raised by the sleep sentinel if the limiter ever has to wait."""
 
     def __init__(self, seconds: float):
-        super().__init__(
-            f"rate limiter had to wait {seconds}s — budgets are not independent"
-        )
+        super().__init__(f"rate limiter had to wait {seconds}s — budgets are not independent")
         self.seconds = seconds
 
 
@@ -61,8 +59,10 @@ async def test_two_tenants_have_independent_gemini_budgets(fake_redis):
     """Tenant A exhausting its budget must NOT throttle tenant B."""
     tenant_a = uuid4()
     tenant_b = uuid4()
-    with patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         # Tenant A burns its full budget...
         await gemini_mod._acquire_rate_limit(tenant_a)
         await gemini_mod._acquire_rate_limit(tenant_a)
@@ -79,8 +79,10 @@ async def test_platform_scope_is_separate_from_tenant_scopes(fake_redis):
     """Anonymous/platform traffic keeps its own budget; a tenant's traffic
     must draw from the tenant's budget, not the platform's."""
     tenant = uuid4()
-    with patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         await gemini_mod._acquire_rate_limit(None)
         await gemini_mod._acquire_rate_limit(None)
         with pytest.raises(_WouldBlock):
@@ -93,9 +95,11 @@ async def test_platform_scope_is_separate_from_tenant_scopes(fake_redis):
 @pytest.mark.asyncio
 async def test_inmem_fallback_is_also_tenant_scoped():
     """Redis down: the in-memory fallback must scope deques per tenant too."""
-    with patch("app.services.redis.get_redis", return_value=None), \
-         patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.services.redis.get_redis", return_value=None),
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         tenant_a = uuid4()
         tenant_b = uuid4()
         await gemini_mod._acquire_rate_limit(tenant_a)
@@ -111,8 +115,10 @@ async def test_concurrent_burst_across_five_tenants_never_waits(fake_redis):
     """Audit repro: five simultaneous leads across five orgs must ALL be
     served instantly — zero cross-tenant serialization, zero sleeps."""
     tenants = [uuid4() for _ in range(5)]
-    with patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         await asyncio.gather(
             *(gemini_mod._acquire_rate_limit(t) for t in tenants for _ in range(2))
         )

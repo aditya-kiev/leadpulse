@@ -34,13 +34,15 @@ async def _redis_connected() -> bool:
 
 
 @pytest.mark.asyncio
-async def test_worker_drains_queued_push():
+async def test_worker_drains_queued_push(monkeypatch):
     """A push enqueued via enqueue_crm_push must be pulled off the queue and
     processed: after process_push runs, the queue is empty again and
     log_crm_push recorded the retry attempt."""
     if not await _redis_connected():
         pytest.skip("Redis not reachable — CRM worker queue tests need a live instance")
 
+    queue = f"test:crm:push:{uuid4()}"
+    monkeypatch.setattr("app.services.redis.CRM_PUSH_QUEUE", queue)
     tenant_id = uuid4()
     session_id = f"worker-it-{uuid4()}"
     lead_data = {"lead_name": "Test Lead"}
@@ -59,15 +61,21 @@ async def test_worker_drains_queued_push():
         return MagicMock()
 
     try:
-        with patch("app.config.settings.settings.redis_url", REDIS_URL), \
-             patch(f"{WORKER}.resolve_integration", new_callable=AsyncMock, return_value=fake_integration) as mock_resolve, \
-             patch(f"{WORKER}.log_crm_push", new=fake_log_crm_push):
+        with (
+            patch("app.config.settings.settings.redis_url", REDIS_URL),
+            patch(
+                f"{WORKER}.resolve_integration",
+                new_callable=AsyncMock,
+                return_value=fake_integration,
+            ) as mock_resolve,
+            patch(f"{WORKER}.log_crm_push", new=fake_log_crm_push),
+        ):
             await close_redis()
             await enqueue_crm_push(tenant_id, session_id, lead_data, "fub")
 
             r = await get_redis()
             assert r is not None
-            assert await r.llen("crm:push:queue") == 1, (
+            assert await r.llen(queue) == 1, (
                 "payload must be sitting in crm:push:queue after enqueue_crm_push"
             )
 
@@ -81,7 +89,7 @@ async def test_worker_drains_queued_push():
             await worker_mod.process_push(payload)
 
             # Queue drained — the whole point of the worker.
-            assert await r.llen("crm:push:queue") == 0, (
+            assert await r.llen(queue) == 0, (
                 "queue must be empty after the worker processes the push"
             )
 

@@ -47,12 +47,14 @@ async def _seed_tenant(factory, *, slug: str) -> str:
         await session.flush()
         org_id = str(org.id)
         with patch("app.config.settings.settings.crm_encryption_key", _ENC_KEY):
-            session.add(CRMConfig(
-                organization_id=org.id,
-                integration_type="gemini",
-                config=encrypt_json({"api_key": "tenant-key"}, tenant_id=org.id),
-                is_active=True,
-            ))
+            session.add(
+                CRMConfig(
+                    organization_id=org.id,
+                    integration_type="gemini",
+                    config=encrypt_json({"api_key": "tenant-key"}, tenant_id=org.id),
+                    is_active=True,
+                )
+            )
         await session.commit()
     return org_id
 
@@ -75,9 +77,11 @@ async def test_update_crm_resolution_failure_does_not_raise_and_logs_push(pg_ses
         async def _boom(tenant_id):
             raise RuntimeError("simulated resolution outage")
 
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.database.crud.async_session_factory", pg_session_factory), \
-             patch("app.agent.tools.crm.resolve_integration", side_effect=_boom):
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.database.crud.async_session_factory", pg_session_factory),
+            patch("app.agent.tools.crm.resolve_integration", side_effect=_boom),
+        ):
             result = await update_crm(
                 session_id=f"sess-{uuid4().hex[:8]}",
                 lead_data={"lead_name": "Resolve Fail", "lead_status": "hot"},
@@ -87,12 +91,18 @@ async def test_update_crm_resolution_failure_does_not_raise_and_logs_push(pg_ses
         assert result == {"status": "failed", "error": "resolution_failed"}
 
         async with pg_session_factory() as session:
-            rows = list((await session.execute(
-                select(PushLog).where(
-                    PushLog.organization_id == org_id,
-                    PushLog.status == "resolution_failed",
+            rows = list(
+                (
+                    await session.execute(
+                        select(PushLog).where(
+                            PushLog.organization_id == org_id,
+                            PushLog.status == "resolution_failed",
+                        )
+                    )
                 )
-            )).scalars().all())
+                .scalars()
+                .all()
+            )
         assert len(rows) == 1, "a resolution_failed PushLog row must be persisted"
         assert "simulated resolution outage" in rows[0].error_message
         assert rows[0].integration_type == "unknown"
@@ -118,20 +128,24 @@ async def test_end_conversation_still_delivers_reply_when_resolution_fails(pg_se
         async def _boom(tenant_id):
             raise RuntimeError("simulated resolution outage")
 
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.database.crud.async_session_factory", pg_session_factory), \
-             patch("app.agent.tools.crm.resolve_integration", side_effect=_boom), \
-             patch("app.agent.nodes.end_conversation.notify_tenant", new_callable=AsyncMock):
-            out = await node({
-                "session_id": f"sess-{uuid4().hex[:8]}",
-                "tenant_id": org_id,
-                "messages": [HumanMessage(content="Goodbye")],
-                "lead_name": "Resolve Node",
-                "company_name": "ACME",
-                "lead_status": "hot",
-                "booking_confirmed": False,
-                "human_escalated": False,
-            })
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.database.crud.async_session_factory", pg_session_factory),
+            patch("app.agent.tools.crm.resolve_integration", side_effect=_boom),
+            patch("app.agent.nodes.end_conversation.notify_tenant", new_callable=AsyncMock),
+        ):
+            out = await node(
+                {
+                    "session_id": f"sess-{uuid4().hex[:8]}",
+                    "tenant_id": org_id,
+                    "messages": [HumanMessage(content="Goodbye")],
+                    "lead_name": "Resolve Node",
+                    "company_name": "ACME",
+                    "lead_status": "hot",
+                    "booking_confirmed": False,
+                    "human_escalated": False,
+                }
+            )
 
         assert out["messages"][0].content == "We'll be in touch!"
         assert out["current_node"] == "end"

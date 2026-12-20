@@ -18,19 +18,23 @@ def create_human_handoff_node(model: ChatGoogleGenerativeAI):
         user_message = safe_text(raw_last)
         logger.info("NODE human_handoff ENTERED: user_message=%s", log_fingerprint(user_message))
 
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(state.get("vertical")).HUMAN_HANDOFF_SYSTEM_PROMPT.format(
-                confidence=state.get("confidence", 0.0),
-                threshold=settings.human_handoff_confidence,
-                lead_name=state.get("lead_name", "Unknown"),
-                company_name=state.get("company_name", "Unknown"),
-                industry=state.get("industry", "Unknown"),
-                lead_status=state.get("lead_status", "Unknown"),
-                qualification_score=state.get("qualification_score", "N/A"),
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(state.get("vertical")).HUMAN_HANDOFF_SYSTEM_PROMPT.format(
+                        confidence=state.get("confidence", 0.0),
+                        threshold=settings.human_handoff_confidence,
+                        lead_name=state.get("lead_name", "Unknown"),
+                        company_name=state.get("company_name", "Unknown"),
+                        industry=state.get("industry", "Unknown"),
+                        lead_status=state.get("lead_status", "Unknown"),
+                        qualification_score=state.get("qualification_score", "N/A"),
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         response_text = safe_text(response.content)
         logger.info("NODE human_handoff EXIT: response=%s", log_fingerprint(response_text))
 

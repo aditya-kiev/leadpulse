@@ -47,37 +47,50 @@ def create_greeting_node(model: ChatGoogleGenerativeAI):
         user_msgs = [m for m in state.get("messages", []) if isinstance(m, HumanMessage)]
         raw_last = user_msgs[-1].content if user_msgs else ""
         user_message = safe_text(raw_last)
-        logger.info("NODE greeting ENTERED: session=%s user_msg=%s",
-                    state.get("session_id"), log_fingerprint(user_message))
+        logger.info(
+            "NODE greeting ENTERED: session=%s user_msg=%s",
+            state.get("session_id"),
+            log_fingerprint(user_message),
+        )
 
         known_info = {
-            k: v for k, v in {
+            k: v
+            for k, v in {
                 "name": state.get("lead_name"),
                 "company": state.get("company_name"),
                 "industry": state.get("industry"),
-            }.items() if v
+            }.items()
+            if v
         }
 
         business_name = state.get("business_name") or _settings.business_name
         vertical = state.get("vertical") or _settings.vertical
 
         logger.info("NODE greeting: LLM call 1/1 (combined intent + generation)")
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(vertical).COMBINED_GREETING_PROMPT.format(
-                company_name=business_name,
-                lead_status=state.get("lead_status", "new"),
-                known_info=str(known_info) if known_info else "none yet",
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(vertical).COMBINED_GREETING_PROMPT.format(
+                        company_name=business_name,
+                        lead_status=state.get("lead_status", "new"),
+                        known_info=str(known_info) if known_info else "none yet",
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         text = safe_text(response.content)
         logger.info("NODE greeting: response=%s", log_fingerprint(text))
 
         lead_intent, lead_type, reply = _parse_combined_response(text, vertical)
 
-        logger.info("NODE greeting EXIT: session=%s lead_intent=%s lead_type=%s",
-                    state.get("session_id"), lead_intent, lead_type)
+        logger.info(
+            "NODE greeting EXIT: session=%s lead_intent=%s lead_type=%s",
+            state.get("session_id"),
+            lead_intent,
+            lead_type,
+        )
         return {
             "messages": [AIMessage(content=reply)],
             "conversation_history": [

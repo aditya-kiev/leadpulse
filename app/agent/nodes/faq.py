@@ -20,13 +20,17 @@ def create_faq_node(model: ChatGoogleGenerativeAI):
 
         business_name = state.get("business_name") or _settings.business_name
         vertical = state.get("vertical") or _settings.vertical
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(vertical).FAQ_SYSTEM_PROMPT.format(
-                company_name=business_name,
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(vertical).FAQ_SYSTEM_PROMPT.format(
+                        company_name=business_name,
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         response_text = safe_text(response.content)
         logger.info("NODE faq EXIT: response=%s", log_fingerprint(response_text))
 

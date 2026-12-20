@@ -58,38 +58,40 @@ async def test_compute_org_metrics_real_postgres_accepts_date_strings(pg_session
             tid = org.id
 
             now = datetime.utcnow()
-            session.add_all([
-                LeadConversation(
-                    session_id=f"it-metrics-{uuid4().hex[:8]}-a",
-                    tenant_id=tid,
-                    lead_status="hot",
-                    booking_confirmed=True,
-                    human_escalated=False,
-                    qualification_score=0.9,
-                    conversation_stage="qualified",
-                    created_at=now - timedelta(days=3),
-                ),
-                LeadConversation(
-                    session_id=f"it-metrics-{uuid4().hex[:8]}-b",
-                    tenant_id=tid,
-                    lead_status="warm",
-                    booking_confirmed=False,
-                    human_escalated=True,
-                    qualification_score=0.7,
-                    conversation_stage="collecting",
-                    created_at=now - timedelta(days=2),
-                ),
-                LeadConversation(
-                    session_id=f"it-metrics-{uuid4().hex[:8]}-c",
-                    tenant_id=tid,
-                    lead_status="cold",
-                    booking_confirmed=False,
-                    human_escalated=False,
-                    qualification_score=0.2,
-                    conversation_stage="greeting",
-                    created_at=now - timedelta(days=40),
-                ),
-            ])
+            session.add_all(
+                [
+                    LeadConversation(
+                        session_id=f"it-metrics-{uuid4().hex[:8]}-a",
+                        tenant_id=tid,
+                        lead_status="hot",
+                        booking_confirmed=True,
+                        human_escalated=False,
+                        qualification_score=0.9,
+                        conversation_stage="qualified",
+                        created_at=now - timedelta(days=3),
+                    ),
+                    LeadConversation(
+                        session_id=f"it-metrics-{uuid4().hex[:8]}-b",
+                        tenant_id=tid,
+                        lead_status="warm",
+                        booking_confirmed=False,
+                        human_escalated=True,
+                        qualification_score=0.7,
+                        conversation_stage="collecting",
+                        created_at=now - timedelta(days=2),
+                    ),
+                    LeadConversation(
+                        session_id=f"it-metrics-{uuid4().hex[:8]}-c",
+                        tenant_id=tid,
+                        lead_status="cold",
+                        booking_confirmed=False,
+                        human_escalated=False,
+                        qualification_score=0.2,
+                        conversation_stage="greeting",
+                        created_at=now - timedelta(days=40),
+                    ),
+                ]
+            )
             await session.commit()
 
         with patch("app.services.analytics.async_session_factory", pg_session_factory):
@@ -114,12 +116,11 @@ async def test_compute_org_metrics_real_postgres_accepts_date_strings(pg_session
         async with pg_session_factory() as session:
             if tid:
                 from sqlalchemy import delete
+
                 await session.execute(
                     delete(LeadConversation).where(LeadConversation.tenant_id == tid)
                 )
-                await session.execute(
-                    delete(UsageLog).where(UsageLog.organization_id == tid)
-                )
+                await session.execute(delete(UsageLog).where(UsageLog.organization_id == tid))
                 await session.execute(delete(Organization).where(Organization.id == tid))
                 await session.commit()
 
@@ -128,7 +129,6 @@ async def test_compute_org_metrics_real_postgres_accepts_date_strings(pg_session
 async def test_analytics_metrics_endpoint_real_db_returns_200(pg_session_factory):
     """End-to-end: GET /analytics/metrics over real Postgres must return 200
     (it previously raised UndefinedFunctionError → 500)."""
-    from app.api import analytics as analytics_api
     from app.api.deps import get_current_user as real_get_current_user
     from app.services import analytics as analytics_service
 
@@ -140,15 +140,17 @@ async def test_analytics_metrics_endpoint_real_db_returns_200(pg_session_factory
             session.add(org)
             await session.flush()
             tid = org.id
-            session.add(LeadConversation(
-                session_id=f"it-e2e-{uuid4().hex[:8]}",
-                tenant_id=tid,
-                lead_status="hot",
-                booking_confirmed=True,
-                human_escalated=False,
-                conversation_stage="qualified",
-                created_at=datetime.utcnow() - timedelta(days=1),
-            ))
+            session.add(
+                LeadConversation(
+                    session_id=f"it-e2e-{uuid4().hex[:8]}",
+                    tenant_id=tid,
+                    lead_status="hot",
+                    booking_confirmed=True,
+                    human_escalated=False,
+                    conversation_stage="qualified",
+                    created_at=datetime.utcnow() - timedelta(days=1),
+                )
+            )
             await session.commit()
 
         async def mock_auth(request: Request):
@@ -163,7 +165,9 @@ async def test_analytics_metrics_endpoint_real_db_returns_200(pg_session_factory
                     response = await ac.get(
                         "/analytics/metrics",
                         params={
-                            "start_date": (datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%d"),
+                            "start_date": (datetime.utcnow() - timedelta(days=7)).strftime(
+                                "%Y-%m-%d"
+                            ),
                             "end_date": datetime.utcnow().strftime("%Y-%m-%d"),
                         },
                     )
@@ -178,6 +182,7 @@ async def test_analytics_metrics_endpoint_real_db_returns_200(pg_session_factory
         async with pg_session_factory() as session:
             if tid:
                 from sqlalchemy import delete
+
                 await session.execute(
                     delete(LeadConversation).where(LeadConversation.tenant_id == tid)
                 )
@@ -194,7 +199,6 @@ async def test_analytics_metrics_null_avg_score_is_none_real_db(pg_session_facto
     Regression: the old code coerced NULL to ``0``, so a tenant with zero
     scored conversations showed a fake ``0.0`` average (an empty org looked
     identical to an org whose every lead scored a 0)."""
-    from app.api import analytics as analytics_api
     from app.api.deps import get_current_user as real_get_current_user
     from app.services import analytics as analytics_service
 
@@ -206,28 +210,30 @@ async def test_analytics_metrics_null_avg_score_is_none_real_db(pg_session_facto
             session.add(org)
             await session.flush()
             tid = org.id
-            session.add_all([
-                LeadConversation(
-                    session_id=f"it-null-{uuid4().hex[:8]}-1",
-                    tenant_id=tid,
-                    lead_status="hot",
-                    booking_confirmed=True,
-                    human_escalated=False,
-                    qualification_score=None,
-                    conversation_stage="qualified",
-                    created_at=datetime.utcnow() - timedelta(days=1),
-                ),
-                LeadConversation(
-                    session_id=f"it-null-{uuid4().hex[:8]}-2",
-                    tenant_id=tid,
-                    lead_status="cold",
-                    booking_confirmed=False,
-                    human_escalated=False,
-                    qualification_score=None,
-                    conversation_stage="greeting",
-                    created_at=datetime.utcnow() - timedelta(days=2),
-                ),
-            ])
+            session.add_all(
+                [
+                    LeadConversation(
+                        session_id=f"it-null-{uuid4().hex[:8]}-1",
+                        tenant_id=tid,
+                        lead_status="hot",
+                        booking_confirmed=True,
+                        human_escalated=False,
+                        qualification_score=None,
+                        conversation_stage="qualified",
+                        created_at=datetime.utcnow() - timedelta(days=1),
+                    ),
+                    LeadConversation(
+                        session_id=f"it-null-{uuid4().hex[:8]}-2",
+                        tenant_id=tid,
+                        lead_status="cold",
+                        booking_confirmed=False,
+                        human_escalated=False,
+                        qualification_score=None,
+                        conversation_stage="greeting",
+                        created_at=datetime.utcnow() - timedelta(days=2),
+                    ),
+                ]
+            )
             await session.commit()
 
         async def mock_auth(request: Request):
@@ -242,7 +248,9 @@ async def test_analytics_metrics_null_avg_score_is_none_real_db(pg_session_facto
                     response = await ac.get(
                         "/analytics/metrics",
                         params={
-                            "start_date": (datetime.utcnow() - timedelta(days=7)).strftime("%Y-%m-%d"),
+                            "start_date": (datetime.utcnow() - timedelta(days=7)).strftime(
+                                "%Y-%m-%d"
+                            ),
                             "end_date": datetime.utcnow().strftime("%Y-%m-%d"),
                         },
                     )
@@ -258,6 +266,7 @@ async def test_analytics_metrics_null_avg_score_is_none_real_db(pg_session_facto
         async with pg_session_factory() as session:
             if tid:
                 from sqlalchemy import delete
+
                 await session.execute(
                     delete(LeadConversation).where(LeadConversation.tenant_id == tid)
                 )
@@ -272,8 +281,11 @@ async def client():
         yield ac
 
 
-def _make_mock_auth(role: str = "org_admin", tenant_id: str = "00000000-0000-0000-0000-000000000001"):
+def _make_mock_auth(
+    role: str = "org_admin", tenant_id: str = "00000000-0000-0000-0000-000000000001"
+):
     """Patch get_current_user and attach a tenant_id to request.state."""
+
     async def mock_auth():
         return (None, None)
 
@@ -334,29 +346,29 @@ async def test_compute_org_metrics_empty():
     tid = UUID("00000000-0000-0000-0000-000000000001")
 
     with patch("app.services.analytics.async_session_factory") as mock_sf:
-            mock_session = AsyncMock()
-            mock_sf.return_value.__aenter__.return_value = mock_session
-            mock_scalars = MagicMock()
-            mock_scalars.all.return_value = []
-            mock_result = MagicMock()
-            mock_result.scalars.return_value = mock_scalars
-            mock_result.scalar.return_value = 0.0
-            mock_session.execute = AsyncMock(return_value=mock_result)
+        mock_session = AsyncMock()
+        mock_sf.return_value.__aenter__.return_value = mock_session
+        mock_scalars = MagicMock()
+        mock_scalars.all.return_value = []
+        mock_result = MagicMock()
+        mock_result.scalars.return_value = mock_scalars
+        mock_result.scalar.return_value = 0.0
+        mock_session.execute = AsyncMock(return_value=mock_result)
 
-            result = await compute_org_metrics(tid)
-            assert result["lead_volume"]["total"] == 0
-            assert result["qualification_rate"] == 0
-            assert result["booking_rate"] == 0
-            assert result["meetings_booked"] == 0
-            assert result["average_response_time_seconds"] is None
-            assert result["cost_per_booked_meeting"] is None
+        result = await compute_org_metrics(tid)
+        assert result["lead_volume"]["total"] == 0
+        assert result["qualification_rate"] == 0
+        assert result["booking_rate"] == 0
+        assert result["meetings_booked"] == 0
+        assert result["average_response_time_seconds"] is None
+        assert result["cost_per_booked_meeting"] is None
 
 
 @pytest.mark.asyncio
 async def test_compute_org_metrics_with_data():
     from app.services.analytics import compute_org_metrics
     from uuid import UUID
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     tid = UUID("00000000-0000-0000-0000-000000000001")
 
@@ -401,7 +413,9 @@ async def test_run_daily_rollup():
 
     with patch("app.services.analytics._get_active_orgs", new_callable=AsyncMock) as mock_orgs:
         mock_orgs.return_value = [org_id]
-        with patch("app.services.analytics.compute_org_metrics", new_callable=AsyncMock) as mock_metrics:
+        with patch(
+            "app.services.analytics.compute_org_metrics", new_callable=AsyncMock
+        ) as mock_metrics:
             mock_metrics.return_value = {
                 "lead_volume": {"total": 5, "hot": 2, "warm": 1, "cold": 1},
                 "qualification_rate": 0.6,
@@ -414,7 +428,9 @@ async def test_run_daily_rollup():
                 "cost_per_booked_meeting": None,
             }
             with patch("app.services.analytics.async_session_factory") as mock_sf:
-                mock_rollup_session = AsyncMock()
+                from sqlalchemy.ext.asyncio import AsyncSession
+
+                mock_rollup_session = MagicMock(spec=AsyncSession)
                 mock_sf.return_value.__aenter__.return_value = mock_rollup_session
                 mock_upsert_result = MagicMock()
                 mock_upsert_result.scalar_one_or_none.return_value = None
@@ -437,7 +453,6 @@ async def test_run_daily_rollup_real_postgres_writes_summary(pg_session_factory)
     """REAL Postgres: seeding conversations for yesterday and calling
     run_daily_rollup() must insert a daily_org_summaries row with the right
     counts (this never happened before — the function was never called)."""
-    from datetime import date as date_cls
     from sqlalchemy import delete, select
 
     from app.database.models import Organization
@@ -454,28 +469,30 @@ async def test_run_daily_rollup_real_postgres_writes_summary(pg_session_factory)
             yesterday = (datetime.utcnow() - timedelta(days=1)).replace(
                 hour=12, minute=0, second=0, microsecond=0
             )
-            session.add_all([
-                LeadConversation(
-                    session_id=f"it-rollup-{uuid4().hex[:8]}-1",
-                    tenant_id=tid,
-                    lead_status="hot",
-                    booking_confirmed=True,
-                    human_escalated=False,
-                    qualification_score=0.9,
-                    conversation_stage="qualified",
-                    created_at=yesterday,
-                ),
-                LeadConversation(
-                    session_id=f"it-rollup-{uuid4().hex[:8]}-2",
-                    tenant_id=tid,
-                    lead_status="warm",
-                    booking_confirmed=False,
-                    human_escalated=True,
-                    qualification_score=0.6,
-                    conversation_stage="collecting",
-                    created_at=yesterday,
-                ),
-            ])
+            session.add_all(
+                [
+                    LeadConversation(
+                        session_id=f"it-rollup-{uuid4().hex[:8]}-1",
+                        tenant_id=tid,
+                        lead_status="hot",
+                        booking_confirmed=True,
+                        human_escalated=False,
+                        qualification_score=0.9,
+                        conversation_stage="qualified",
+                        created_at=yesterday,
+                    ),
+                    LeadConversation(
+                        session_id=f"it-rollup-{uuid4().hex[:8]}-2",
+                        tenant_id=tid,
+                        lead_status="warm",
+                        booking_confirmed=False,
+                        human_escalated=True,
+                        qualification_score=0.6,
+                        conversation_stage="collecting",
+                        created_at=yesterday,
+                    ),
+                ]
+            )
             await session.commit()
 
         with patch("app.services.analytics.async_session_factory", pg_session_factory):
@@ -484,15 +501,15 @@ async def test_run_daily_rollup_real_postgres_writes_summary(pg_session_factory)
 
         expected_date = (datetime.utcnow() - timedelta(days=1)).strftime("%Y-%m-%d")
         async with pg_session_factory() as session:
-            row = (await session.execute(
-                select(DailyOrgSummary).where(
-                    DailyOrgSummary.organization_id == tid,
-                    DailyOrgSummary.date == expected_date,
+            row = (
+                await session.execute(
+                    select(DailyOrgSummary).where(
+                        DailyOrgSummary.organization_id == tid,
+                        DailyOrgSummary.date == expected_date,
+                    )
                 )
-            )).scalar_one_or_none()
-            assert row is not None, (
-                "daily_org_summaries row must be written by run_daily_rollup"
-            )
+            ).scalar_one_or_none()
+            assert row is not None, "daily_org_summaries row must be written by run_daily_rollup"
             assert row.total_conversations == 2
             assert row.qualified_leads == 2  # hot + warm
             assert row.hot_leads == 1
@@ -504,6 +521,7 @@ async def test_run_daily_rollup_real_postgres_writes_summary(pg_session_factory)
         async with pg_session_factory() as session:
             if tid:
                 from sqlalchemy import delete
+
                 await session.execute(
                     delete(DailyOrgSummary).where(DailyOrgSummary.organization_id == tid)
                 )
@@ -556,7 +574,9 @@ async def test_daily_summaries_empty_period(client):
     tid = "00000000-0000-0000-0000-000000000001"
 
     with _make_mock_auth(tenant_id=tid):
-        with patch("app.api.analytics.get_daily_summaries", new_callable=AsyncMock) as mock_summaries:
+        with patch(
+            "app.api.analytics.get_daily_summaries", new_callable=AsyncMock
+        ) as mock_summaries:
             mock_summaries.return_value = []
             response = await client.get(
                 "/analytics/daily?start_date=2026-01-01&end_date=2026-01-31",
@@ -587,7 +607,9 @@ async def test_extract_usage_from_response():
     from app.agent.gemini import _extract_usage
 
     class MockResponse:
-        response_metadata = {"usage_metadata": {"prompt_token_count": 100, "candidates_token_count": 50}}
+        response_metadata = {
+            "usage_metadata": {"prompt_token_count": 100, "candidates_token_count": 50}
+        }
 
     usage = _extract_usage(MockResponse())
     assert usage.get("prompt_token_count") == 100
@@ -602,7 +624,7 @@ async def test_response_time_returns_none_for_existing_data():
     """Response time is None until per-message timestamps are collected."""
     from app.services.analytics import compute_org_metrics
     from uuid import UUID
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     tid = UUID("00000000-0000-0000-0000-000000000001")
     conv = MagicMock()
@@ -635,7 +657,7 @@ async def test_cost_per_meeting_normal():
     """2 meetings, $5 total cost → $2.50 per meeting."""
     from app.services.analytics import compute_org_metrics
     from uuid import UUID
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     tid = UUID("00000000-0000-0000-0000-000000000001")
     conv = MagicMock()
@@ -669,7 +691,7 @@ async def test_cost_per_meeting_zero_meetings():
     """0 meetings → cost_per_booked_meeting is None (not error, not 0)."""
     from app.services.analytics import compute_org_metrics
     from uuid import UUID
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     tid = UUID("00000000-0000-0000-0000-000000000001")
     conv = MagicMock()
@@ -702,7 +724,7 @@ async def test_cost_per_meeting_zero_cost():
     """$0 cost with meetings → cost_per_booked_meeting is 0.0."""
     from app.services.analytics import compute_org_metrics
     from uuid import UUID
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     tid = UUID("00000000-0000-0000-0000-000000000001")
     conv = MagicMock()

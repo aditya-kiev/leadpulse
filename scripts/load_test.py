@@ -18,7 +18,6 @@ Output: p50/p95/p99 latency, error rate, and throughput.
 
 import argparse
 import asyncio
-import json
 import statistics
 import time
 import uuid
@@ -83,8 +82,10 @@ def compute_percentiles(data: list[float], name: str):
     p99 = data[int(len(data) * 0.99)]
     avg = statistics.mean(data)
     rps = len(data) / (data[-1] - data[0]) if len(data) > 1 and data[-1] > data[0] else 0
-    print(f"  {name}: avg={avg:.3f}s  p50={p50:.3f}s  p95={p95:.3f}s  p99={p99:.3f}s  "
-          f"rps={rps:.1f}  count={len(data)}")
+    print(
+        f"  {name}: avg={avg:.3f}s  p50={p50:.3f}s  p95={p95:.3f}s  p99={p99:.3f}s  "
+        f"rps={rps:.1f}  count={len(data)}"
+    )
 
 
 def main():
@@ -93,13 +94,16 @@ def main():
     parser.add_argument("--concurrency", type=int, default=10, help="Total concurrent workers")
     parser.add_argument("--requests", type=int, default=50, help="Total requests per worker")
     parser.add_argument("--api-key", default="", help="X-Api-Key header value (if auth_enabled)")
-    parser.add_argument("--concurrency-per-worker", type=int, default=3,
-                        help="Max concurrent requests per worker")
+    parser.add_argument(
+        "--concurrency-per-worker", type=int, default=3, help="Max concurrent requests per worker"
+    )
     args = parser.parse_args()
 
     api_key = args.api_key or None
-    print(f"Load test: {args.concurrency} workers x {args.requests} requests "
-          f"(concurrency/worker={args.concurrency_per_worker})")
+    print(
+        f"Load test: {args.concurrency} workers x {args.requests} requests "
+        f"(concurrency/worker={args.concurrency_per_worker})"
+    )
     print(f"Target: {args.base_url}")
     print(f"Auth: {'api-key' if api_key else 'none'}")
     print()
@@ -135,7 +139,9 @@ def main():
     print("Note: Latencies include Gemini API call time. In a cold-start scenario,")
     print("the first request may be slower. Run a warm-up request before measuring.")
     print()
-    print("For a real benchmark, run with --concurrency equal to expected peak concurrent conversations")
+    print(
+        "For a real benchmark, run with --concurrency equal to expected peak concurrent conversations"
+    )
     print("(e.g. 5-10 simultaneous conversations per tenant x 15-50 tenants).")
 
 
