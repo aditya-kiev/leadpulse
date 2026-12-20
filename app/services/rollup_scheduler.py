@@ -34,6 +34,12 @@ async def _rollup_loop() -> None:
             raise
         except Exception:
             logger.exception("daily rollup run failed")
+        try:
+            from app.services.notifications import remind_pending
+
+            await remind_pending()
+        except Exception:
+            logger.warning("callback reminder sweep failed")
         await asyncio.sleep(seconds_until_next_utc_midnight())
 
 

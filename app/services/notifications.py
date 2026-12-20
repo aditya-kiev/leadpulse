@@ -27,7 +27,11 @@ async def get_org_admin_email(tenant_id: UUID) -> str | None:
         async with async_session_factory() as session:
             result = await session.execute(
                 select(User.email)
-                .where(User.organization_id == tenant_id, User.role == "org_admin")
+                .where(
+                    User.organization_id == tenant_id,
+                    User.role == "org_admin",
+                    User.is_active.is_(True),
+                )
                 .order_by(User.created_at.asc())
                 .limit(1)
             )
@@ -107,7 +111,7 @@ async def notify_tenant(
     state: dict,
     *,
     trigger_email: bool = True,
-) -> None:
+) -> dict | None:
     """Send admin email + SMS when a lead turns hot or a meeting is booked.
 
     Guards against failures so a notification outage never breaks the agent.
@@ -120,16 +124,18 @@ async def notify_tenant(
     subject, body = _lead_summary(state)
 
     # Email — always when triggered and a recipient exists.
+    email_result = {"status": "skipped"}
     if trigger_email:
+        email_result = {"status": "failed", "reason": "missing_admin"}
         admin_email = await get_org_admin_email(tenant_id)
         if admin_email:
             try:
-                await send_email(admin_email, subject, body)
-                logger.info(
-                    "notified admin email tenant=%s hot=%s booked=%s", tenant_id, is_hot, booked
-                )
-            except Exception as e:
-                logger.warning("send_email failed tenant=%s: %s", tenant_id, e)
+                email_result = await send_email(admin_email, subject, body)
+                if not isinstance(email_result, dict) or email_result.get("status") != "sent":
+                    logger.warning("admin alert not accepted tenant=%s", tenant_id)
+            except Exception:
+                email_result = {"status": "failed"}
+                logger.warning("admin alert error tenant=%s", tenant_id)
         else:
             logger.info("no org_admin email for tenant=%s — email notification skipped", tenant_id)
 
@@ -147,3 +153,122 @@ async def notify_tenant(
                 logger.warning("send_sms failed tenant=%s: %s", tenant_id, e)
         else:
             logger.info("no notification_phone for tenant=%s — sms notification skipped", tenant_id)
+
+    return email_result
+
+
+async def dispatch_callback(db, tenant_id, callback_id, *, retry=False):
+    """Commit the claim before network I/O. Replays never dispatch previously tried rows."""
+    from datetime import datetime, timezone, timedelta
+    from sqlalchemy import update, or_, and_
+    from app.database.models import CallbackRequest as C
+
+    now = datetime.now(timezone.utc)
+    allowed = and_(C.status == "pending", C.attempts == 0)
+    if retry:
+        # Resend retains idempotency keys for 24 hours. After that require
+        # operator reconciliation rather than risking a duplicate.
+        allowed = or_(
+            C.status.in_(("pending", "failed")),
+            and_(C.status == "alerting", C.updated_at < now - timedelta(minutes=2)),
+        )
+        allowed = and_(allowed, or_(C.attempts == 0, C.created_at > now - timedelta(hours=23)))
+    claim = await db.scalar(
+        update(C)
+        .where(C.tenant_id == tenant_id, C.id == callback_id, allowed)
+        .values(status="alerting", attempts=C.attempts + 1, provider_status="in_progress")
+        .returning(C)
+        .execution_options(populate_existing=True)
+    )
+    await db.commit()
+    if claim is None:
+        return None
+    status = "pending"
+    provider_status = "missing_admin"
+    message_id = None
+    try:
+        recipient = await get_org_admin_email(tenant_id)
+        if recipient:
+            result = await send_email(
+                recipient,
+                "New callback request",
+                f"Reply by email to {claim.email}. Request {claim.request_id}.",
+                idempotency_key=f"callback/{claim.id}",
+            )
+            message_id = result.get("id")
+            if (
+                result.get("status") == "sent"
+                and isinstance(message_id, str)
+                and message_id.strip()
+                and not message_id.startswith("stub-")
+            ):
+                status, provider_status = "accepted", "provider_accepted"
+            else:
+                provider_status = result.get("reason", "unavailable")
+                if provider_status not in {
+                    "stub",
+                    "timeout",
+                    "rate_limited",
+                    "rejected",
+                    "unknown",
+                }:
+                    provider_status = "unknown"
+                status = "failed" if provider_status == "rejected" else "pending"
+                message_id = None
+    except TimeoutError:
+        provider_status = "timeout"
+    except Exception:
+        provider_status = "unknown"
+    await db.execute(
+        update(C)
+        .where(
+            C.id == callback_id,
+            C.tenant_id == tenant_id,
+            C.status == "alerting",
+            C.attempts == claim.attempts,
+        )
+        .values(
+            status=status,
+            provider_status=provider_status,
+            provider_message_id=message_id,
+            accepted_at=datetime.now(timezone.utc) if status == "accepted" else None,
+        )
+    )
+    await db.commit()
+    return status
+
+
+async def remind_pending():
+    """One reminder per tenant and UTC day, even with multiple app replicas."""
+    from datetime import datetime, timezone, timedelta
+    from app.database.models import CallbackRequest as C
+
+    now = datetime.now(timezone.utc)
+    async with async_session_factory() as db:
+        tenants = (
+            await db.scalars(
+                select(C.tenant_id)
+                .where(
+                    C.status.in_(("pending", "failed", "alerting")),
+                    C.created_at < now - timedelta(minutes=10),
+                )
+                .distinct()
+            )
+        ).all()
+    from app.services.redis import get_redis
+
+    for tenant in tenants:
+        recipient = await get_org_admin_email(tenant)
+        if recipient:
+            redis = await get_redis()
+            key = f"callback-reminder/{tenant}/{now.date()}"
+            if redis is not None and not await redis.set(key, "claimed", nx=True, ex=86400):
+                continue
+            result = await send_email(
+                recipient,
+                "Callback reconciliation required",
+                "Please check outstanding callback requests in your staff queue.",
+                idempotency_key=key,
+            )
+            if result.get("status") != "sent":
+                logger.warning("Callback reminder unavailable tenant=%s", tenant)

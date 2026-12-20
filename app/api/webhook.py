@@ -1,4 +1,9 @@
 import uuid
+from fastapi import Query
+from sqlalchemy import select, update, or_
+from app.api.deps import require_role
+from app.database.models import CallbackRequest, User
+from app.services.notifications import dispatch_callback
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
 from app.database.session import get_session
@@ -174,4 +179,105 @@ async def callback(
         raise HTTPException(409, "Request ID already used") from None
     except SQLAlchemyError:
         raise HTTPException(503, "Request could not be saved") from None
+    await dispatch_callback(db, tenant, row.id)
     return receipt
+
+
+staff_router = APIRouter(prefix="/callbacks", tags=["callbacks"])
+
+
+async def staff_tenant(
+    user=Depends(require_role("org_admin")), db: AsyncSession = Depends(get_session)
+):
+    uid, _, tenant = user
+    if not tenant or not await db.scalar(
+        select(User.id).where(
+            User.id == uid,
+            User.is_active.is_(True),
+            User.organization_id == tenant,
+            User.role == "org_admin",
+        )
+    ):
+        raise HTTPException(403, "Organization admin required")
+    return tenant
+
+
+@staff_router.get("")
+async def list_callbacks(
+    status: str | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    tenant=Depends(staff_tenant),
+    db: AsyncSession = Depends(get_session),
+):
+    query = select(CallbackRequest).where(CallbackRequest.tenant_id == tenant)
+    if status:
+        query = query.where(CallbackRequest.status == status)
+    rows = await db.scalars(
+        query.order_by(CallbackRequest.created_at.desc(), CallbackRequest.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return [
+        {
+            key: getattr(row, key)
+            for key in (
+                "id",
+                "request_id",
+                "created_at",
+                "updated_at",
+                "accepted_at",
+                "name",
+                "email",
+                "message",
+                "provider_status",
+                "provider_message_id",
+                "status",
+                "attempts",
+            )
+        }
+        for row in rows
+    ]
+
+
+@staff_router.post("/{callback_id}/retry")
+async def retry(
+    callback_id: uuid.UUID, tenant=Depends(staff_tenant), db: AsyncSession = Depends(get_session)
+):
+    if not await db.scalar(
+        select(CallbackRequest.id).where(
+            CallbackRequest.tenant_id == tenant, CallbackRequest.id == callback_id
+        )
+    ):
+        raise HTTPException(404, "Not found")
+    status = await dispatch_callback(db, tenant, callback_id, retry=True)
+    if status is None:
+        raise HTTPException(
+            409, "Check the provider before reconciliation. This request cannot be retried."
+        )
+    return {"status": status}
+
+
+@staff_router.post("/{callback_id}/mark-reconciled")
+async def reconcile(
+    callback_id: uuid.UUID, tenant=Depends(staff_tenant), db: AsyncSession = Depends(get_session)
+):
+    from datetime import datetime, timezone, timedelta
+
+    found = await db.scalar(
+        update(CallbackRequest)
+        .where(
+            CallbackRequest.tenant_id == tenant,
+            CallbackRequest.id == callback_id,
+            or_(
+                CallbackRequest.status != "alerting",
+                CallbackRequest.updated_at < datetime.now(timezone.utc) - timedelta(minutes=2),
+            ),
+        )
+        .values(status="reconciled")
+        .returning(CallbackRequest.id)
+    )
+    if not found:
+        raise HTTPException(404, "Not found or still sending")
+    await db.commit()
+    return {"status": "reconciled"}
