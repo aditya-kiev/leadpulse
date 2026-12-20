@@ -3,7 +3,7 @@ import logging
 import time
 from collections import deque
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -83,6 +83,7 @@ async def _acquire_rate_limit(
     limiter = _redis_limiters.get(scope)
     if limiter is None and settings.redis_url:
         from app.services.redis import RedisSlidingWindowRateLimiter
+
         limiter = RedisSlidingWindowRateLimiter(key_prefix=scope)
         _redis_limiters[scope] = limiter
 
@@ -237,7 +238,9 @@ _GEMINI_COST_PER_1K_OUTPUT = 0.00030
 
 
 def estimate_gemini_cost(prompt_tokens: int, completion_tokens: int) -> float:
-    return (prompt_tokens / 1000) * _GEMINI_COST_PER_1K_INPUT + (completion_tokens / 1000) * _GEMINI_COST_PER_1K_OUTPUT
+    return (prompt_tokens / 1000) * _GEMINI_COST_PER_1K_INPUT + (
+        completion_tokens / 1000
+    ) * _GEMINI_COST_PER_1K_OUTPUT
 
 
 @dataclass
@@ -262,9 +265,7 @@ class RetryingGeminiModel:
         attempts = self.max_retries + 1
 
         for attempt in range(1, attempts + 1):
-            await _acquire_rate_limit(
-                self.tenant_id, using_platform_key=self.using_platform_key
-            )
+            await _acquire_rate_limit(self.tenant_id, using_platform_key=self.using_platform_key)
 
             try:
                 response = await self.model.ainvoke(*args, **kwargs)
@@ -283,8 +284,7 @@ class RetryingGeminiModel:
 
                 if attempt >= attempts:
                     raise GeminiRateLimitError(
-                        "The AI service is temporarily rate limited. "
-                        "Please try again in a minute."
+                        "The AI service is temporarily rate limited. Please try again in a minute."
                     ) from exc
 
                 suggested = _get_retry_delay(exc)

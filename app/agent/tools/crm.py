@@ -22,7 +22,9 @@ async def update_crm(session_id: str, lead_data: dict, tenant_id: UUID | None = 
     except Exception as e:
         logger.error(
             "CRM integration resolution failed tenant=%s session=%s: %s",
-            tenant_id, session_id, e,
+            tenant_id,
+            session_id,
+            e,
         )
         try:
             await log_crm_push(
@@ -35,7 +37,9 @@ async def update_crm(session_id: str, lead_data: dict, tenant_id: UUID | None = 
                 error_message=f"CRM integration resolution failed: {e}",
             )
         except Exception as log_err:
-            logger.warning("Failed to log CRM resolution failure for session=%s: %s", session_id, log_err)
+            logger.warning(
+                "Failed to log CRM resolution failure for session=%s: %s", session_id, log_err
+            )
         return {"status": "failed", "error": "resolution_failed"}
 
     try:
@@ -48,12 +52,18 @@ async def update_crm(session_id: str, lead_data: dict, tenant_id: UUID | None = 
         logger.info(
             "CRM push %s tenant=%s session=%s integration=%s external_id=%s",
             "success" if result.success else "failed",
-            tenant_id, session_id, integration.integration_type, result.external_id,
+            tenant_id,
+            session_id,
+            integration.integration_type,
+            result.external_id,
         )
     except Exception as e:
         logger.error(
             "CRM push failed after retries tenant=%s session=%s integration=%s: %s",
-            tenant_id, session_id, integration.integration_type, e,
+            tenant_id,
+            session_id,
+            integration.integration_type,
+            e,
         )
         result = None
 

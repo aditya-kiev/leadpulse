@@ -6,7 +6,6 @@ returns defaults when no branding is configured.
 
 import re
 from dataclasses import dataclass
-from typing import Self
 
 
 @dataclass
@@ -96,11 +95,11 @@ def branding_css_variables(b: BrandingConfig) -> str:
 
 def apply_branding_to_html(html: str, b: BrandingConfig) -> str:
     css_vars = branding_css_variables(b)
-    injected = f"<style id=\"branding-vars\">{css_vars}</style>"
+    injected = f'<style id="branding-vars">{css_vars}</style>'
     html = html.replace("</head>", f"{injected}\n</head>")
     html = html.replace("LeadPulse — Analytics Dashboard", f"{b.brand_name} — Dashboard")
     html = html.replace(
-        '<h1>Lead<span>Pulse</span> Analytics</h1>',
+        "<h1>Lead<span>Pulse</span> Analytics</h1>",
         f'<h1 id="brand-title" style="color:var(--brand-primary)">{b.brand_name}</h1>',
     )
     return html

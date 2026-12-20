@@ -3,7 +3,6 @@ from uuid import UUID
 
 import httpx
 
-from app.config.settings import settings
 from app.integrations.base import CRMIntegration, CRMConfig, PushResult
 from app.integrations.registry import register_integration
 
@@ -45,7 +44,9 @@ class KVCoreIntegration(CRMIntegration):
                         self._refresh_token_val = data.get("refresh_token")
                         self._connected = True
                         return True
-                    logger.warning("kvCORE OAuth failed tenant=%s status=%s", self.tenant_id, resp.status_code)
+                    logger.warning(
+                        "kvCORE OAuth failed tenant=%s status=%s", self.tenant_id, resp.status_code
+                    )
                     return False
             except Exception as e:
                 logger.warning("kvCORE connect failed tenant=%s: %s", self.tenant_id, e)
@@ -79,18 +80,26 @@ class KVCoreIntegration(CRMIntegration):
         if not self._connected:
             ok = await self.connect()
             if not ok:
-                return PushResult(success=False, status="connect_failed", error_message="Could not connect to kvCORE")
+                return PushResult(
+                    success=False,
+                    status="connect_failed",
+                    error_message="Could not connect to kvCORE",
+                )
 
         if not self._company_id:
             return PushResult(
-                success=False, status="no_company_id",
+                success=False,
+                status="no_company_id",
                 error_message="kvCORE company_id not configured. "
                 "Your kvCORE plan may not include API access — "
                 "use the webhook integration as a fallback.",
             )
 
         payload = self._build_payload(lead_data)
-        headers = {"Authorization": f"Bearer {self._access_token}", "Content-Type": "application/json"}
+        headers = {
+            "Authorization": f"Bearer {self._access_token}",
+            "Content-Type": "application/json",
+        }
 
         try:
             async with httpx.AsyncClient(timeout=15) as client:
@@ -112,10 +121,18 @@ class KVCoreIntegration(CRMIntegration):
                 data = resp.json()
                 lead_id = data.get("id") or data.get("data", {}).get("id")
                 logger.info("kvCORE push success tenant=%s lead_id=%s", self.tenant_id, lead_id)
-                return PushResult(success=True, external_id=str(lead_id), status="pushed", raw_response=data)
+                return PushResult(
+                    success=True, external_id=str(lead_id), status="pushed", raw_response=data
+                )
         except httpx.HTTPStatusError as e:
-            logger.error("kvCORE push failed tenant=%s status=%s", self.tenant_id, e.response.status_code)
-            return PushResult(success=False, status=f"http_{e.response.status_code}", error_message=e.response.text[:500])
+            logger.error(
+                "kvCORE push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
+            )
+            return PushResult(
+                success=False,
+                status=f"http_{e.response.status_code}",
+                error_message=e.response.text[:500],
+            )
         except Exception as e:
             logger.error("kvCORE push exception tenant=%s: %s", self.tenant_id, e)
             return PushResult(success=False, status="error", error_message=str(e))

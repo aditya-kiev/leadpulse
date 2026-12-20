@@ -11,6 +11,7 @@ Status model (one value on ``organizations.billing_status``):
 A subscription is "current" while it is trialing or active; everything else
 blocks the widget/API via ``get_organization_by_widget_key`` (see crud.py).
 """
+
 from datetime import datetime, timedelta
 from uuid import UUID
 

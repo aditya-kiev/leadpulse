@@ -87,7 +87,11 @@ def _lead_summary(state: dict) -> tuple[str, str]:
     company = state.get("company_name") or ""
     status = state.get("lead_status") or "unknown"
     meeting = state.get("meeting_time")
-    subject = "Hot lead: " + lead_name if state.get("lead_status") == "hot" else "Meeting booked: " + lead_name
+    subject = (
+        "Hot lead: " + lead_name
+        if state.get("lead_status") == "hot"
+        else "Meeting booked: " + lead_name
+    )
     lines = [
         f"Lead: {lead_name}" + (f" ({company})" if company else ""),
         f"Status: {status}",
@@ -120,7 +124,9 @@ async def notify_tenant(
         if admin_email:
             try:
                 await send_email(admin_email, subject, body)
-                logger.info("notified admin email tenant=%s hot=%s booked=%s", tenant_id, is_hot, booked)
+                logger.info(
+                    "notified admin email tenant=%s hot=%s booked=%s", tenant_id, is_hot, booked
+                )
             except Exception as e:
                 logger.warning("send_email failed tenant=%s: %s", tenant_id, e)
         else:
@@ -133,7 +139,9 @@ async def notify_tenant(
             try:
                 body_sms = f"{subject}. {body.splitlines()[0]}"
                 await send_sms(phone, body_sms)
-                logger.info("notified admin sms tenant=%s hot=%s booked=%s", tenant_id, is_hot, booked)
+                logger.info(
+                    "notified admin sms tenant=%s hot=%s booked=%s", tenant_id, is_hot, booked
+                )
             except Exception as e:
                 logger.warning("send_sms failed tenant=%s: %s", tenant_id, e)
         else:

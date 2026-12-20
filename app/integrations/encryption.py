@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 _SALT = b"lead-agent-crm-encryption-salt-v1"
 
+
 def check_production_encryption_key() -> None:
     """Raise RuntimeError if CRM_ENCRYPTION_KEY is unset whenever real
     multi-tenant credentials could exist: production, AUTH_ENABLED=true, or
@@ -21,8 +22,8 @@ def check_production_encryption_key() -> None:
     if needs_key and not settings.crm_encryption_key:
         raise RuntimeError(
             "CRM_ENCRYPTION_KEY must be set in production or when AUTH_ENABLED=true. "
-            "Generate one with: python -c \"from cryptography.fernet import Fernet; "
-            "print(Fernet.generate_key().decode())\""
+            'Generate one with: python -c "from cryptography.fernet import Fernet; '
+            'print(Fernet.generate_key().decode())"'
         )
 
 
@@ -41,8 +42,8 @@ def encrypt_json(data: dict, tenant_id: UUID | None = None) -> str:
         raise RuntimeError(
             "CRM_ENCRYPTION_KEY must be configured before encrypting tenant "
             "credentials. Refusing to store credentials as reversible plaintext. "
-            "Generate one with: python -c \"from cryptography.fernet import Fernet; "
-            "print(Fernet.generate_key().decode())\""
+            'Generate one with: python -c "from cryptography.fernet import Fernet; '
+            'print(Fernet.generate_key().decode())"'
         )
     plain = json.dumps(data, sort_keys=True).encode()
     fernet = Fernet(_derive_key(master))

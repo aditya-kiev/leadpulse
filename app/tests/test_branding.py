@@ -21,6 +21,7 @@ async def client():
 @pytest.mark.asyncio
 async def test_derive_palette_none():
     from app.services.branding import derive_palette
+
     assert derive_palette(None) == {}
     assert derive_palette("") == {}
     assert derive_palette("invalid") == {}
@@ -29,6 +30,7 @@ async def test_derive_palette_none():
 @pytest.mark.asyncio
 async def test_derive_palette_valid():
     from app.services.branding import derive_palette
+
     p = derive_palette("#4F46E5")
     assert "primary_light" in p
     assert "primary_dark" in p
@@ -42,6 +44,7 @@ async def test_derive_palette_valid():
 @pytest.mark.asyncio
 async def test_derive_palette_light_color_gets_dark_text():
     from app.services.branding import derive_palette
+
     p = derive_palette("#FFFFFF")
     assert p["text_on_primary"] == "#1A1A1A"  # light color → dark text
 
@@ -52,6 +55,7 @@ async def test_derive_palette_light_color_gets_dark_text():
 @pytest.mark.asyncio
 async def test_get_branding_defaults():
     from app.services.branding import get_branding
+
     b = get_branding()
     assert b.brand_name == "LeadPulse"
     assert b.logo_url == ""
@@ -62,6 +66,7 @@ async def test_get_branding_defaults():
 @pytest.mark.asyncio
 async def test_get_branding_custom():
     from app.services.branding import get_branding
+
     b = get_branding(
         brand_name="Acme Realty",
         logo_url="https://example.com/logo.png",
@@ -84,9 +89,10 @@ async def test_get_branding_custom():
 @pytest.mark.asyncio
 async def test_branding_css_variables():
     from app.services.branding import get_branding, branding_css_variables
+
     b = get_branding(brand_name="Test", primary_color="#FF0000")
     css = branding_css_variables(b)
-    assert "--brand-name: \"Test\"" in css
+    assert '--brand-name: "Test"' in css
     assert "--brand-primary: #FF0000" in css
     assert "--brand-primary-dark" in css
 
@@ -97,6 +103,7 @@ async def test_branding_css_variables():
 @pytest.mark.asyncio
 async def test_apply_branding_to_html():
     from app.services.branding import get_branding, apply_branding_to_html
+
     b = get_branding(brand_name="TestCo", primary_color="#FF6600")
     html = "<html><head></head><body><h1>Lead<span>Pulse</span> Analytics</h1><title>LeadPulse — Analytics Dashboard</title></body></html>"
     result = apply_branding_to_html(html, b)
@@ -190,6 +197,7 @@ async def test_put_branding_invalid_color(client):
 @pytest.mark.asyncio
 async def test_resolve_tenant_from_host_none():
     from app.services.domain import resolve_tenant_from_host
+
     result = await resolve_tenant_from_host(None)
     assert result is None
 
@@ -197,6 +205,7 @@ async def test_resolve_tenant_from_host_none():
 @pytest.mark.asyncio
 async def test_resolve_tenant_from_host_empty():
     from app.services.domain import resolve_tenant_from_host
+
     result = await resolve_tenant_from_host("")
     assert result is None
 
@@ -227,7 +236,10 @@ async def test_resolve_tenant_subdomain():
         mock_session = AsyncMock()
         mock_sf.return_value.__aenter__.return_value = mock_session
         mock_result = MagicMock()
-        mock_result.scalar_one_or_none.side_effect = [None, None]  # not custom domain, not found by slug
+        mock_result.scalar_one_or_none.side_effect = [
+            None,
+            None,
+        ]  # not custom domain, not found by slug
         mock_session.execute.return_value = mock_result
 
         result = await resolve_tenant_from_host("acme-realty.app.leadpulse.ai")
@@ -351,10 +363,12 @@ async def test_branding_isolation_via_api(client, pg_session_factory):
         # The endpoint's DB session must hit the real test DB (conftest mocks
         # the module-global factory in app.database.session, but this module
         # imported its own reference used by the route).
-        with patch("app.config.settings.settings.auth_enabled", True), \
-             patch("app.config.settings.settings.jwt_secret_key", "test-jwt-secret-key-for-testing"), \
-             patch("app.api.branding.async_session_factory", pg_session_factory), \
-             patch("app.database.session.async_session_factory", pg_session_factory):
+        with (
+            patch("app.config.settings.settings.auth_enabled", True),
+            patch("app.config.settings.settings.jwt_secret_key", "test-jwt-secret-key-for-testing"),
+            patch("app.api.branding.async_session_factory", pg_session_factory),
+            patch("app.database.session.async_session_factory", pg_session_factory),
+        ):
             resp_a = await client.get(
                 "/org/branding",
                 headers={"Authorization": f"Bearer {token_a}"},
@@ -422,6 +436,7 @@ async def test_dashboard_branding_injection(client):
 @pytest.mark.asyncio
 async def test_generate_verification_token():
     from app.services.domain_verify import generate_verification_token
+
     t1 = generate_verification_token()
     t2 = generate_verification_token()
     assert len(t1) == 32
@@ -431,12 +446,16 @@ async def test_generate_verification_token():
 @pytest.mark.asyncio
 async def test_expected_txt_record_name():
     from app.services.domain_verify import expected_txt_record_name
-    assert expected_txt_record_name("leads.brokerage.com") == "_leadpulse-verify.leads.brokerage.com"
+
+    assert (
+        expected_txt_record_name("leads.brokerage.com") == "_leadpulse-verify.leads.brokerage.com"
+    )
 
 
 @pytest.mark.asyncio
 async def test_build_verification_instructions():
     from app.services.domain_verify import build_verification_instructions
+
     s = build_verification_instructions("leads.brokerage.com", "abc123")
     assert "_leadpulse-verify.leads.brokerage.com" in s
     assert "abc123" in s
@@ -483,7 +502,6 @@ async def test_verify_domain_txt_no_records():
 async def test_unverified_domain_never_resolves_tenant():
     """custom_domain_status=unverified must not match in resolve_tenant_from_host."""
     from app.services.domain import resolve_tenant_from_host
-    from uuid import UUID
 
     with patch("app.services.domain.async_session_factory") as mock_sf:
         mock_session = AsyncMock()
@@ -519,6 +537,7 @@ async def test_verified_domain_resolves_tenant():
 async def test_domain_verification_isolation():
     """Verifying org A's domain must not affect org B's resolution."""
     from app.services.domain_verify import verify_domain_txt
+
     token_a = "token-for-org-a"
     token_b = "token-for-org-b"
 

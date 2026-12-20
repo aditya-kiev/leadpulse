@@ -42,6 +42,7 @@ async def send_email(to: str, subject: str, body: str) -> dict:
 
     def _send():
         import httpx
+
         resp = httpx.post(
             _RESEND_ENDPOINT,
             headers={"Authorization": f"Bearer {settings.resend_api_key}"},

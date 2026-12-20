@@ -102,7 +102,9 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
 
         logger.info(
             "NODE info_collection ENTERED: session=%s lead_type=%s user_msg=%s",
-            state.get("session_id"), lead_type, log_fingerprint(user_message),
+            state.get("session_id"),
+            lead_type,
+            log_fingerprint(user_message),
         )
 
         conv_text = "\n".join(
@@ -155,10 +157,16 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
             prompt_kwargs["missing_fields"] = [first_missing]
 
         vertical = state.get("vertical") or _settings.vertical
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(vertical).COMBINED_INFO_COLLECTION_PROMPT.format(**prompt_kwargs)),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(vertical).COMBINED_INFO_COLLECTION_PROMPT.format(
+                        **prompt_kwargs
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         text = safe_text(response.content)
         logger.info("NODE info_collection: response=%s", log_fingerprint(text))
 
@@ -178,7 +186,9 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
 
         logger.info(
             "NODE info_collection EXIT: updates_keys=%s missing=%s reply=%s",
-            sorted(updates_dict), new_missing, log_fingerprint(reply),
+            sorted(updates_dict),
+            new_missing,
+            log_fingerprint(reply),
         )
 
         return {

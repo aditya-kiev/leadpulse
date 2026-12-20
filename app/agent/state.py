@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import operator
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, TypedDict
 
 from langgraph.graph import add_messages
 
@@ -43,7 +43,9 @@ class AgentState(TypedDict):
     current_question: str | None
 
 
-def get_initial_state(session_id: str, channel: str = "web", tenant_id: str | None = None) -> AgentState:
+def get_initial_state(
+    session_id: str, channel: str = "web", tenant_id: str | None = None
+) -> AgentState:
     return {
         "session_id": session_id,
         "channel": channel,

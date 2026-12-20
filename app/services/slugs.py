@@ -1,5 +1,6 @@
 """Shared slug helpers used by onboarding, registration, and any code that
 provisions tenant rows (organizations.slug is unique)."""
+
 import re
 
 from sqlalchemy.ext.asyncio import AsyncSession

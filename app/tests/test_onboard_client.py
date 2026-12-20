@@ -78,15 +78,17 @@ async def test_onboard_with_admin_email_prints_password_and_persists_user(pg_ses
         )
 
         enc_key = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.crm_encryption_key", enc_key):
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.crm_encryption_key", enc_key),
+        ):
             result = await onboard_client(args)
 
         checklist = result.checklist
         assert f"[x] Dashboard admin user       {admin_email}" in checklist, checklist
         assert "-> temporary password:" in checklist, checklist
 
-        password_line = [l for l in checklist.splitlines() if "temporary password" in l]
+        password_line = [line for line in checklist.splitlines() if "temporary password" in line]
         assert password_line, "temporary password line missing from checklist"
         printed_password = password_line[0].split(":", 1)[1].strip().strip()
         assert printed_password, "temporary password must be non-empty"
@@ -94,9 +96,10 @@ async def test_onboard_with_admin_email_prints_password_and_persists_user(pg_ses
         org_id = result.org["id"]
         async with pg_session_factory() as session:
             from sqlalchemy import select
-            user = (await session.execute(
-                select(User).where(User.email == admin_email)
-            )).scalar_one_or_none()
+
+            user = (
+                await session.execute(select(User).where(User.email == admin_email))
+            ).scalar_one_or_none()
             assert user is not None, "org_admin user must exist in Postgres"
             assert user.organization_id is not None
             assert user.role == "org_admin"
@@ -108,9 +111,9 @@ async def test_onboard_with_admin_email_prints_password_and_persists_user(pg_ses
             if org_id:
                 await session.execute(delete(User).where(User.organization_id == org_id))
                 await session.execute(delete(CRMConfig).where(CRMConfig.organization_id == org_id))
-                org = (await session.execute(
-                    select(Organization.id).where(Organization.id == org_id)
-                )).scalar_one_or_none()
+                _org = (
+                    await session.execute(select(Organization.id).where(Organization.id == org_id))
+                ).scalar_one_or_none()
                 await session.execute(delete(Organization).where(Organization.id == org_id))
                 await session.commit()
 
@@ -120,6 +123,7 @@ async def test_onboard_without_admin_email_notes_manual_step(pg_session_factory)
     """Without --admin-email, the checklist must keep the manual-step note (no
     user row created)."""
     from app.database.models import Organization, User
+
     slug = f"it-onboard-{uuid4().hex[:8]}"
     org_id = None
     try:
@@ -140,21 +144,27 @@ async def test_onboard_without_admin_email_notes_manual_step(pg_session_factory)
             widget_title=None,
         )
         enc_key = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.crm_encryption_key", enc_key):
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.crm_encryption_key", enc_key),
+        ):
             result = await onboard_client(args)
         assert "--admin-email" in result.checklist
         org_id = result.org["id"]
         async with pg_session_factory() as session:
             from sqlalchemy import select
-            users = (await session.execute(
-                select(User).where(User.organization_id == org_id)
-            )).scalars().all()
+
+            users = (
+                (await session.execute(select(User).where(User.organization_id == org_id)))
+                .scalars()
+                .all()
+            )
             assert users == []
     finally:
         async with pg_session_factory() as session:
             if org_id:
                 from app.database.models import CRMConfig
+
                 await session.execute(delete(User).where(User.organization_id == org_id))
                 await session.execute(delete(CRMConfig).where(CRMConfig.organization_id == org_id))
                 await session.execute(delete(Organization).where(Organization.id == org_id))
@@ -188,18 +198,21 @@ async def test_onboard_no_encryption_key_never_silently_base64_encodes(pg_sessio
             app_hostname=None,
             widget_title=None,
         )
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.environment", "development"), \
-             patch("app.config.settings.settings.auth_enabled", True), \
-             patch("app.config.settings.settings.crm_encryption_key", ""):
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.environment", "development"),
+            patch("app.config.settings.settings.auth_enabled", True),
+            patch("app.config.settings.settings.crm_encryption_key", ""),
+        ):
             with pytest.raises(RuntimeError):
                 await onboard_client(args)
 
         async with pg_session_factory() as session:
             from sqlalchemy import select
-            org = (await session.execute(
-                select(Organization.id).where(Organization.slug == slug)
-            )).scalar_one_or_none()
+
+            org = (
+                await session.execute(select(Organization.id).where(Organization.slug == slug))
+            ).scalar_one_or_none()
             assert org is None, "no org must be committed when encryption is unavailable"
     finally:
         async with pg_session_factory() as session:
@@ -254,14 +267,22 @@ class TestWidgetSnippet:
 
     def test_widget_key_absent_no_header(self):
         snippet = _widget_snippet(
-            tenant_slug="x", api_base="", brand_name="", primary_color="",
-            title=DEFAULT_WIDGET_TITLE, widget_key="",
+            tenant_slug="x",
+            api_base="",
+            brand_name="",
+            primary_color="",
+            title=DEFAULT_WIDGET_TITLE,
+            widget_key="",
         )
         assert "X-Widget-Key" not in snippet
 
     def test_default_title(self):
         snippet = _widget_snippet(
-            tenant_slug="x", api_base="", brand_name="", primary_color="", title=DEFAULT_WIDGET_TITLE
+            tenant_slug="x",
+            api_base="",
+            brand_name="",
+            primary_color="",
+            title=DEFAULT_WIDGET_TITLE,
         )
         assert DEFAULT_WIDGET_TITLE in snippet
 
@@ -348,8 +369,12 @@ class TestChecklist:
     def test_includes_notification_phone_when_present(self):
         checklist = _setup_checklist(
             org={
-                "name": "X", "slug": "x", "id": "1", "plan_tier": "starter",
-                "widget_path": None, "notification_phone": "+15550123",
+                "name": "X",
+                "slug": "x",
+                "id": "1",
+                "plan_tier": "starter",
+                "widget_path": None,
+                "notification_phone": "+15550123",
             },
             admin_email=None,
             admin_password=None,
@@ -377,9 +402,16 @@ class TestParseArgs:
         assert VALID_VERTICALS == ("generic", "real_estate", "insurance")
 
     def test_valid_vertical_accepted(self):
-        args = parse_args([
-            "--agency", "Acme", "--vertical", "real_estate", "--gemini-key", "k",
-        ])
+        args = parse_args(
+            [
+                "--agency",
+                "Acme",
+                "--vertical",
+                "real_estate",
+                "--gemini-key",
+                "k",
+            ]
+        )
         assert args.agency == "Acme"
         assert args.vertical == "real_estate"
         assert args.plan_tier == "starter"

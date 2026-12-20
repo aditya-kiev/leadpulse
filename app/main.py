@@ -34,7 +34,7 @@ def check_api_key_configured() -> None:
     if not settings.api_key:
         raise RuntimeError(
             "API_KEY must be set. Generate one with: "
-            "python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            'python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
 
 
@@ -47,7 +47,7 @@ def check_demo_token_secret_configured() -> None:
     if not settings.demo_token_secret:
         raise RuntimeError(
             "DEMO_TOKEN_SECRET must be set. Generate one with: "
-            "python -c \"import secrets; print(secrets.token_hex(32))\""
+            'python -c "import secrets; print(secrets.token_hex(32))"'
         )
 
 
@@ -73,8 +73,12 @@ _redis_client = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _redis_client
-    logger.info("Starting Lead Qualification Agent (vertical=%s, business_name=%s, environment=%s)...",
-                settings.vertical, settings.business_name, settings.environment)
+    logger.info(
+        "Starting Lead Qualification Agent (vertical=%s, business_name=%s, environment=%s)...",
+        settings.vertical,
+        settings.business_name,
+        settings.environment,
+    )
     if settings.database_url:
         try:
             await init_db()
@@ -86,6 +90,7 @@ async def lifespan(app: FastAPI):
     if settings.redis_url:
         try:
             from app.services.redis import get_redis
+
             _redis_client = await get_redis()
             if _redis_client:
                 logger.info("Redis initialized at startup")
@@ -98,6 +103,7 @@ async def lifespan(app: FastAPI):
     if settings.environment == "production" and settings.sentry_dsn:
         try:
             import sentry_sdk
+
             sentry_sdk.init(
                 dsn=settings.sentry_dsn,
                 environment=settings.environment,
@@ -112,16 +118,19 @@ async def lifespan(app: FastAPI):
     # every day at 00:00 UTC). Never blocks startup — runs as a background task.
     if settings.database_url:
         from app.services.rollup_scheduler import start_daily_rollup_scheduler
+
         start_daily_rollup_scheduler()
 
     yield
 
     logger.info("Shutting down Lead Qualification Agent...")
     from app.services.rollup_scheduler import stop_daily_rollup_scheduler
+
     await stop_daily_rollup_scheduler()
     if _redis_client:
         try:
             from app.services.redis import close_redis
+
             await close_redis()
             logger.info("Redis connection closed")
         except Exception:
@@ -146,6 +155,7 @@ app.add_middleware(
 @app.middleware("http")
 async def add_request_id(request: Request, call_next):
     import uuid
+
     request_id = str(uuid.uuid4())
     request.state.request_id = request_id
     response = await call_next(request)
@@ -160,6 +170,7 @@ async def resolve_tenant_from_domain(request: Request, call_next):
         host = request.headers.get("host")
         if host:
             from app.services.domain import resolve_tenant_from_host
+
             try:
                 tid = await resolve_tenant_from_host(host)
                 if tid:
@@ -213,6 +224,7 @@ async def health_check() -> HealthOut:
     if settings.database_url:
         from sqlalchemy import text
         from app.database.session import async_session_factory
+
         try:
             async with async_session_factory() as s:
                 await s.execute(text("SELECT 1"))
@@ -223,11 +235,14 @@ async def health_check() -> HealthOut:
     if settings.redis_url:
         try:
             from app.services.redis import is_redis_available
+
             redis_ok = await is_redis_available()
         except Exception:
             redis_ok = False
 
-    all_ok = (db_ok if settings.database_url else True) and (redis_ok if settings.redis_url else True)
+    all_ok = (db_ok if settings.database_url else True) and (
+        redis_ok if settings.redis_url else True
+    )
     return HealthOut(
         status="ok" if all_ok else "degraded",
         version="1.0.0",
@@ -238,4 +253,5 @@ async def health_check() -> HealthOut:
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=settings.debug)

@@ -1,6 +1,5 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 
 from app.agent.tools.calendar import (
     get_available_slots,
@@ -23,8 +22,10 @@ async def test_stub_get_available_slots():
 
 async def test_stub_create_scheduling_link():
     """Without Calendly credentials, returns a stub link."""
-    with patch.object(settings, "calendly_api_key", ""), \
-         patch.object(settings, "calendly_event_type_uri", ""):
+    with (
+        patch.object(settings, "calendly_api_key", ""),
+        patch.object(settings, "calendly_event_type_uri", ""),
+    ):
         result = await create_single_use_scheduling_link()
 
     assert result["status"] == "stub"
@@ -33,8 +34,10 @@ async def test_stub_create_scheduling_link():
 
 async def test_stub_check_booking_status():
     """Without Calendly credentials, returns status from in-memory store."""
-    with patch.object(settings, "calendly_api_key", ""), \
-         patch.object(settings, "calendly_user_uri", ""):
+    with (
+        patch.object(settings, "calendly_api_key", ""),
+        patch.object(settings, "calendly_user_uri", ""),
+    ):
         result = await check_booking_status("unknown-id")
 
     assert result["status"] == "unknown"
@@ -61,19 +64,23 @@ def _mock_async_client(json_data, status_code=200):
 
 async def test_calendly_get_available_slots():
     """With credentials, fetches slots from Calendly API."""
-    with patch.object(settings, "calendly_api_key", "test-key"), \
-         patch.object(settings, "calendly_event_type_uri",
-                      "https://api.calendly.com/event_types/UUID123"), \
-         _mock_async_client({
-             "collection": [
-                 {
-                     "start_time": "2026-07-15T09:00:00Z",
-                     "end_time": "2026-07-15T09:30:00Z",
-                     "status": "available",
-                 },
-             ]
-         }):
-
+    with (
+        patch.object(settings, "calendly_api_key", "test-key"),
+        patch.object(
+            settings, "calendly_event_type_uri", "https://api.calendly.com/event_types/UUID123"
+        ),
+        _mock_async_client(
+            {
+                "collection": [
+                    {
+                        "start_time": "2026-07-15T09:00:00Z",
+                        "end_time": "2026-07-15T09:30:00Z",
+                        "status": "available",
+                    },
+                ]
+            }
+        ),
+    ):
         slots = await get_available_slots(days_ahead=3)
 
     assert len(slots) == 1
@@ -82,17 +89,21 @@ async def test_calendly_get_available_slots():
 
 async def test_calendly_create_scheduling_link():
     """With credentials, creates a scheduling link via Calendly API."""
-    with patch.object(settings, "calendly_api_key", "test-key"), \
-         patch.object(settings, "calendly_event_type_uri",
-                      "https://api.calendly.com/event_types/UUID123"), \
-         _mock_async_client({
-             "resource": {
-                 "booking_url": "https://calendly.com/me/test-link",
-                 "owner": "https://api.calendly.com/event_types/UUID123",
-                 "owner_type": "EventType",
-             },
-         }):
-
+    with (
+        patch.object(settings, "calendly_api_key", "test-key"),
+        patch.object(
+            settings, "calendly_event_type_uri", "https://api.calendly.com/event_types/UUID123"
+        ),
+        _mock_async_client(
+            {
+                "resource": {
+                    "booking_url": "https://calendly.com/me/test-link",
+                    "owner": "https://api.calendly.com/event_types/UUID123",
+                    "owner_type": "EventType",
+                },
+            }
+        ),
+    ):
         result = await create_single_use_scheduling_link()
 
     assert result["status"] == "active"
@@ -108,11 +119,13 @@ async def test_calendly_get_available_slots_fallback_on_error():
     mock_cm.__aenter__ = AsyncMock(return_value=mock_client)
     mock_cm.__aexit__ = AsyncMock(return_value=None)
 
-    with patch.object(settings, "calendly_api_key", "test-key"), \
-         patch.object(settings, "calendly_event_type_uri",
-                      "https://api.calendly.com/event_types/UUID123"), \
-         patch("app.agent.tools.calendar.httpx.AsyncClient", return_value=mock_cm):
-
+    with (
+        patch.object(settings, "calendly_api_key", "test-key"),
+        patch.object(
+            settings, "calendly_event_type_uri", "https://api.calendly.com/event_types/UUID123"
+        ),
+        patch("app.agent.tools.calendar.httpx.AsyncClient", return_value=mock_cm),
+    ):
         slots = await get_available_slots(days_ahead=5)
 
     assert len(slots) > 0

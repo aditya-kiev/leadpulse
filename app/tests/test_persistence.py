@@ -34,7 +34,7 @@ async def test_persistence_merges_saved_state_into_initial_state():
 
     with patch("app.agent.graph.memory_service.load_state", new_callable=AsyncMock) as mock_load:
         mock_load.return_value = persisted
-        with patch("app.agent.graph.get_graph", return_value=mock_graph) as mock_get_graph:
+        with patch("app.agent.graph.get_graph", return_value=mock_graph):
             await run_agent("test-persist-session", "Hello again")
 
     call_input = mock_graph.ainvoke.call_args[0][0]
@@ -102,10 +102,9 @@ async def test_conversation_history_records_user_message_on_returning_turn():
     # (the reducer merges node responses, but we verify the upstream write here)
     call_input = mock_graph.ainvoke.call_args[0][0]
     history = call_input.get("conversation_history", [])
-    assert any(
-        m["role"] == "user" and m["content"] == "My budget is 50k"
-        for m in history
-    ), f"User message not found in input conversation_history: {history}"
+    assert any(m["role"] == "user" and m["content"] == "My budget is 50k" for m in history), (
+        f"User message not found in input conversation_history: {history}"
+    )
 
 
 async def test_double_call_does_not_duplicate_conversation_history():
@@ -147,18 +146,17 @@ async def test_double_call_does_not_duplicate_conversation_history():
     async def _fake_load(session_id, tenant_id=None):
         return store.get(session_id)
 
-    with patch("app.agent.graph.get_graph", return_value=test_graph), \
-         patch("app.agent.graph.memory_service.save_state", _fake_save), \
-         patch("app.agent.graph.memory_service.load_state", _fake_load):
-
+    with (
+        patch("app.agent.graph.get_graph", return_value=test_graph),
+        patch("app.agent.graph.memory_service.save_state", _fake_save),
+        patch("app.agent.graph.memory_service.load_state", _fake_load),
+    ):
         # ---- Turn 1 ----
         result1 = await run_agent("dup-test", "Hello")
         # webhook.py calls save_state after run_agent completes
         await _fake_save("dup-test", result1)
         hist1 = result1.get("conversation_history", [])
-        assert len(hist1) == 1, (
-            f"Turn 1: expected 1 entry, got {len(hist1)}: {hist1}"
-        )
+        assert len(hist1) == 1, f"Turn 1: expected 1 entry, got {len(hist1)}: {hist1}"
         assert hist1[0]["role"] == "user"
         assert hist1[0]["content"] == "Hello"
 
@@ -227,9 +225,7 @@ async def test_parse_budget_handles_indian_shorthand():
     ]
     for raw, expected in cases:
         result = parse_budget(raw)
-        assert result == expected, (
-            f"parse_budget({raw!r}) = {result!r}, expected {expected!r}"
-        )
+        assert result == expected, f"parse_budget({raw!r}) = {result!r}, expected {expected!r}"
 
 
 async def test_budget_parse_in_info_collection_round_trip():
@@ -255,34 +251,38 @@ async def test_budget_parse_in_info_collection_round_trip():
     # Mock the graph to simulate info_collection returning "80 lakh"
     # as the extracted budget (as the LLM might produce before parsing).
     mock_graph = MagicMock()
-    mock_graph.ainvoke = AsyncMock(return_value={
-        "lead_name": "Raj",
-        "company_name": "BuilderCorp",
-        "industry": "real estate",
-        "budget": 8_000_000.0,  # parse_budget("80 lakh") → 8000000
-        "timeline": "3 months",
-        "problem_statement": "Need construction financing",
-        "missing_fields": [],
-        "current_node": "qualification",
-        "conversation_stage": "collecting",
-        "lead_status": None,
-        "qualification_score": None,
-        "booking_confirmed": False,
-        "meeting_time": None,
-        "human_escalated": False,
-        "objection_type": None,
-        "next_action": "collect_info",
-        "conversation_history": [
-            {"role": "user", "content": "My budget is 80 lakh"},
-            {"role": "assistant", "content": "Thanks! What timeline?"},
-        ],
-    })
+    mock_graph.ainvoke = AsyncMock(
+        return_value={
+            "lead_name": "Raj",
+            "company_name": "BuilderCorp",
+            "industry": "real estate",
+            "budget": 8_000_000.0,  # parse_budget("80 lakh") → 8000000
+            "timeline": "3 months",
+            "problem_statement": "Need construction financing",
+            "missing_fields": [],
+            "current_node": "qualification",
+            "conversation_stage": "collecting",
+            "lead_status": None,
+            "qualification_score": None,
+            "booking_confirmed": False,
+            "meeting_time": None,
+            "human_escalated": False,
+            "objection_type": None,
+            "next_action": "collect_info",
+            "conversation_history": [
+                {"role": "user", "content": "My budget is 80 lakh"},
+                {"role": "assistant", "content": "Thanks! What timeline?"},
+            ],
+        }
+    )
     mock_graph.checkpointer = MagicMock()
     mock_graph.checkpointer.adelete_thread = AsyncMock()
 
-    with patch("app.agent.graph.get_graph", return_value=mock_graph), \
-         patch("app.agent.graph.memory_service.save_state", _fake_save), \
-         patch("app.agent.graph.memory_service.load_state", _fake_load):
+    with (
+        patch("app.agent.graph.get_graph", return_value=mock_graph),
+        patch("app.agent.graph.memory_service.save_state", _fake_save),
+        patch("app.agent.graph.memory_service.load_state", _fake_load),
+    ):
         result = await run_agent("budget-test", "My budget is 80 lakh")
         await _fake_save("budget-test", result)
 
@@ -321,7 +321,6 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 from uuid import uuid4
 
-import pytest
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 TEST_DATABASE_URL = os.environ.get(
@@ -351,7 +350,9 @@ async def test_coerce_meeting_time_guards_every_input_shape():
     assert _coerce_meeting_time("2026-08-15T09:00:00") == datetime(2026, 8, 15, 9, 0)
     # already-datetime passthrough (naive and aware → normalised naive UTC)
     assert _coerce_meeting_time(datetime(2026, 8, 15, 9, 0)) == datetime(2026, 8, 15, 9, 0)
-    assert _coerce_meeting_time(datetime(2026, 8, 15, 9, 0, tzinfo=timezone.utc)) == datetime(2026, 8, 15, 9, 0)
+    assert _coerce_meeting_time(datetime(2026, 8, 15, 9, 0, tzinfo=timezone.utc)) == datetime(
+        2026, 8, 15, 9, 0
+    )
     # None passthrough
     assert _coerce_meeting_time(None) is None
     # malformed strings must NOT raise — stored as None
@@ -468,11 +469,13 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
 
     scripted = ScriptedModel()
 
-    with patch("app.services.memory.async_session_factory", pg_session_factory), \
-         patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=MagicMock()), \
-         patch("app.agent.graph.RetryingGeminiModel", return_value=scripted), \
-         patch("app.agent.graph._agent_graph", None), \
-         patch("app.agent.graph.get_last_usage", return_value=None):
+    with (
+        patch("app.services.memory.async_session_factory", pg_session_factory),
+        patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=MagicMock()),
+        patch("app.agent.graph.RetryingGeminiModel", return_value=scripted),
+        patch("app.agent.graph._agent_graph", None),
+        patch("app.agent.graph.get_last_usage", return_value=None),
+    ):
         # Force a fresh graph built with the scripted model.
         from app.agent.graph import get_graph
 
@@ -483,9 +486,7 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
             SimpleNamespace(state=SimpleNamespace(tenant_id=None)),
             MessageIn(session_id=session_id, message="Hello"),
         )
-        assert res1.state_persisted is True, (
-            "turn 1 state must persist against real Postgres"
-        )
+        assert res1.state_persisted is True, "turn 1 state must persist against real Postgres"
         assert res1.booking_confirmed is False
 
         # Turn 2 — lead confirms the booking.
@@ -504,9 +505,7 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
     async with pg_session_factory() as db_session:
         lead = await get_conversation(db_session, session_id)
         assert lead is not None
-        assert lead.booking_confirmed is True, (
-            "Postgres row must record the confirmed booking"
-        )
+        assert lead.booking_confirmed is True, "Postgres row must record the confirmed booking"
         assert lead.meeting_time is not None, (
             "Postgres row must have a non-null meeting_time after a booking"
         )
@@ -514,4 +513,3 @@ async def test_webhook_full_conversation_persists_confirmed_booking(pg_session_f
         # The follow-up-message regression path: the lead must resume as
         # already-booked instead of re-entering the booking flow.
         assert lead.current_node == "end"
-

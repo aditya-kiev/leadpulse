@@ -22,30 +22,41 @@ def create_meeting_booking_node(model: ChatGoogleGenerativeAI):
         slots = await get_available_slots(settings.calendar_availability_days)
         slot_labels = "\n".join(s["label"] for s in slots[:9])
 
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(state.get("vertical")).MEETING_BOOKING_SYSTEM_PROMPT.format(
-                lead_name=state.get("lead_name", "there"),
-                company_name=state.get("company_name", "your company"),
-                lead_status=state.get("lead_status", "new"),
-                days=settings.calendar_availability_days,
-                available_slots=slot_labels,
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(state.get("vertical")).MEETING_BOOKING_SYSTEM_PROMPT.format(
+                        lead_name=state.get("lead_name", "there"),
+                        company_name=state.get("company_name", "your company"),
+                        lead_status=state.get("lead_status", "new"),
+                        days=settings.calendar_availability_days,
+                        available_slots=slot_labels,
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         response_text = safe_text(response.content)
         logger.info("NODE meeting_booking EXIT: response=%s", log_fingerprint(response_text))
 
         confirmed = False
         meeting_time = None
         user_text = str(user_message).lower()
-        if any(word in user_text for word in ["yes", "confirm", "book", "schedule", "sure", "sounds good", "that works"]):
+        if any(
+            word in user_text
+            for word in ["yes", "confirm", "book", "schedule", "sure", "sounds good", "that works"]
+        ):
             for slot in slots:
                 if slot["label"].lower() in user_text or slot["datetime"][:10] in user_text:
                     confirmed = True
                     meeting_time = slot["datetime"]
                     break
-            if not confirmed and state.get("current_node") == "meeting_booking" and "?" not in user_text:
+            if (
+                not confirmed
+                and state.get("current_node") == "meeting_booking"
+                and "?" not in user_text
+            ):
                 confirmed = True
                 meeting_time = slots[0]["datetime"] if slots else None
 

@@ -37,6 +37,7 @@ async def fake_redis():
 
 # ── Single-instance tests ────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_acquire_allows_up_to_limit(fake_redis):
     limiter = RedisSlidingWindowRateLimiter()
@@ -66,6 +67,7 @@ async def test_acquire_allows_after_window_slides(fake_redis):
 
 # ── Cross-instance (cross-worker) test ───────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_two_instances_share_rate_limit(fake_redis):
     """Two separate limiter instances (simulating separate worker processes)
@@ -89,6 +91,7 @@ async def test_two_instances_share_rate_limit(fake_redis):
 
 # ── Redis-unavailable fallback ───────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_fallback_when_redis_unavailable():
     redis_mod._redis = None
@@ -100,6 +103,7 @@ async def test_fallback_when_redis_unavailable():
 
 # ── RPM=0 means disabled ─────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_rpm_zero_returns_immediately(fake_redis):
     limiter = RedisSlidingWindowRateLimiter()
@@ -108,6 +112,7 @@ async def test_rpm_zero_returns_immediately(fake_redis):
 
 
 # ── Key stability assertion ──────────────────────────────────────────────
+
 
 def test_key_prefix_is_stable():
     """The key prefix must not contain id(self) or anything process-unique."""

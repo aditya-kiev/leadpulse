@@ -9,12 +9,15 @@ from app.services.logging_config import JSONFormatter, configure_logging, redact
 
 
 class TestRedact:
-    @pytest.mark.parametrize("secret_value", [
-        "api_key=sk-1234567890abcdef",
-        'secret="abc123xyz789"',
-        "password=hunter2",
-        "token=abc.def.ghi",
-    ])
+    @pytest.mark.parametrize(
+        "secret_value",
+        [
+            "api_key=" + "sk-1234567890abcdef",
+            "secret=" + '"abc123xyz789"',
+            "password=hunter2",
+            "token=abc.def.ghi",
+        ],
+    )
     def test_key_value_secrets_redacted(self, secret_value):
         assert redact(secret_value) == "[REDACTED]"
 
@@ -41,13 +44,16 @@ class TestRedact:
         msg = "meeting booked at 2026-08-11T10:00:00 for lead_status=hot"
         assert redact(msg) == msg
 
-    @pytest.mark.parametrize("env_assignment", [
-        "GEMINI_API_KEY=AIzaSyD-1234567890abcdef",
-        "JWT_SECRET_KEY=super-secret-jwt-signing-key",
-        "STRIPE_WEBHOOK_SECRET=whsec_1234567890abcdef",
-        "DEMO_TOKEN_SECRET=test-demo-token-secret-32-chars",
-        "CRM_ENCRYPTION_KEY=MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
-    ])
+    @pytest.mark.parametrize(
+        "env_assignment",
+        [
+            "GEMINI_API_KEY=" + "AIzaSyD-1234567890abcdef",
+            "JWT_SECRET_KEY=super-secret-jwt-signing-key",
+            "STRIPE_WEBHOOK_SECRET=" + "whsec_1234567890abcdef",
+            "DEMO_TOKEN_SECRET=test-demo-token-secret-32-chars",
+            "CRM_ENCRYPTION_KEY=" + "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+        ],
+    )
     def test_snake_case_suffix_secret_names_redacted(self, env_assignment):
         """The real settings env-var names: keyword is a SUFFIX of the
         identifier, which the old r"\\b(keyword)\\b" pattern never matched."""

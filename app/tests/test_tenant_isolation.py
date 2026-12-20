@@ -7,6 +7,7 @@ These tests verify that:
    2. JWT tokens embed org_id and role correctly
    3. Role-based access is enforced at the dependency layer
 """
+
 import asyncio
 import os
 import uuid
@@ -50,6 +51,7 @@ async def client():
 
 # ── JWT Token Tests ──────────────────────────────────────────────────────
 
+
 def test_jwt_embeds_org_id():
     """Access tokens must embed org_id for tenant scoping."""
     with patch("app.config.settings.settings.jwt_secret_key", "test-secret"):
@@ -70,6 +72,7 @@ def test_jwt_super_admin_has_no_org():
 
 
 # ── CRUD Tenant Scoping Tests ────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_get_conversation_filters_by_tenant():
@@ -131,13 +134,15 @@ async def test_legacy_mode_no_tenant_id():
 
 # ── Auth Backward Compatibility Tests ────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_legacy_api_key_still_works(client):
     """With auth_enabled=False and api_key set, X-Api-Key header must work."""
-    with patch("app.config.settings.settings.auth_enabled", False), \
-         patch("app.config.settings.settings.api_key", "legacy-key"), \
-         patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent:
-
+    with (
+        patch("app.config.settings.settings.auth_enabled", False),
+        patch("app.config.settings.settings.api_key", "legacy-key"),
+        patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+    ):
         mock_agent.return_value = {
             "conversation_history": [],
             "lead_status": None,
@@ -158,10 +163,11 @@ async def test_legacy_api_key_still_works(client):
 @pytest.mark.asyncio
 async def test_local_dev_no_auth_required(client):
     """With no api_key configured and auth disabled, requests must pass."""
-    with patch("app.config.settings.settings.auth_enabled", False), \
-         patch("app.config.settings.settings.api_key", ""), \
-         patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent:
-
+    with (
+        patch("app.config.settings.settings.auth_enabled", False),
+        patch("app.config.settings.settings.api_key", ""),
+        patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+    ):
         mock_agent.return_value = {
             "conversation_history": [],
             "lead_status": None,
@@ -179,6 +185,7 @@ async def test_local_dev_no_auth_required(client):
 
 
 # ── Widget Key (tenant-bound client widgets) ─────────────────────────────
+
 
 async def _agent_ok_response():
     return {
@@ -200,10 +207,20 @@ async def test_widget_key_scopes_tenant_not_host(client):
     mock_org = MagicMock()
     mock_org.id = widget_org
 
-    with patch("app.services.domain.resolve_tenant_from_host", new_callable=AsyncMock, return_value=host_org), \
-         patch("app.api.deps.get_organization_by_widget_key", new_callable=AsyncMock, return_value=mock_org), \
-         patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent, \
-         patch("app.api.webhook.memory_service.save_state", new_callable=AsyncMock) as mock_save:
+    with (
+        patch(
+            "app.services.domain.resolve_tenant_from_host",
+            new_callable=AsyncMock,
+            return_value=host_org,
+        ),
+        patch(
+            "app.api.deps.get_organization_by_widget_key",
+            new_callable=AsyncMock,
+            return_value=mock_org,
+        ),
+        patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+        patch("app.api.webhook.memory_service.save_state", new_callable=AsyncMock) as mock_save,
+    ):
         mock_agent.return_value = await _agent_ok_response()
         response = await client.post(
             "/webhook/start",
@@ -226,8 +243,12 @@ async def test_widget_key_scopes_tenant_not_host(client):
 @pytest.mark.asyncio
 async def test_widget_key_invalid_is_rejected(client):
     """An invalid widget key must NOT fall back to super_admin / no-tenant."""
-    with patch("app.api.deps.get_organization_by_widget_key", new_callable=AsyncMock, return_value=None), \
-         patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent:
+    with (
+        patch(
+            "app.api.deps.get_organization_by_widget_key", new_callable=AsyncMock, return_value=None
+        ),
+        patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+    ):
         response = await client.post(
             "/webhook/start",
             json={"session_id": "bad-session", "channel": "web"},
@@ -241,8 +262,10 @@ async def test_widget_key_invalid_is_rejected(client):
 async def test_widget_key_missing_no_auth_is_401_multi_tenant(client):
     """In multi-tenant mode, missing widget key and no other auth → 401,
     never super_admin fallthrough."""
-    with patch("app.config.settings.settings.auth_enabled", True), \
-         patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent:
+    with (
+        patch("app.config.settings.settings.auth_enabled", True),
+        patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+    ):
         response = await client.post(
             "/webhook/start",
             json={"session_id": "no-auth-session", "channel": "web"},
@@ -283,6 +306,7 @@ def test_expired_token_rejected():
 
 
 # ── Real-DB Concurrent Cross-Tenant Isolation ─────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_concurrent_cross_tenant_widget_conversations(client, pg_session_factory):
@@ -354,10 +378,12 @@ async def test_concurrent_cross_tenant_widget_conversations(client, pg_session_f
         # Patch ONCE around the whole gather: concurrent per-task patch() calls
         # on the same global target save/restore out of order and leak a stale
         # AsyncMock into later tests.
-        with patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.services.memory.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.webhook_rpm_limit", 0), \
-             patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent:
+        with (
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.services.memory.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.webhook_rpm_limit", 0),
+            patch("app.api.webhook.run_agent", new_callable=AsyncMock) as mock_agent,
+        ):
             mock_agent.return_value = canned
 
             async def fire(widget_key: str, session_id: str) -> int:
@@ -381,7 +407,9 @@ async def test_concurrent_cross_tenant_widget_conversations(client, pg_session_f
         async with pg_session_factory() as session:
             rows = (
                 await session.execute(
-                    text("SELECT session_id, tenant_id FROM lead_conversations WHERE session_id LIKE 'conc-%'")
+                    text(
+                        "SELECT session_id, tenant_id FROM lead_conversations WHERE session_id LIKE 'conc-%'"
+                    )
                 )
             ).fetchall()
 
@@ -403,7 +431,9 @@ async def test_concurrent_cross_tenant_widget_conversations(client, pg_session_f
         assert own is not None, "org A must still read its own conversation"
     finally:
         async with pg_session_factory() as session:
-            await session.execute(text("DELETE FROM lead_conversations WHERE session_id LIKE 'conc-%'"))
+            await session.execute(
+                text("DELETE FROM lead_conversations WHERE session_id LIKE 'conc-%'")
+            )
             if org_a_id:
                 await session.execute(delete(Organization).where(Organization.id == org_a_id))
             if org_b_id:

@@ -1,7 +1,6 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
 from uuid import UUID
 
 
@@ -32,20 +31,16 @@ class CRMIntegration(ABC):
         self._connected = False
 
     @abstractmethod
-    async def connect(self) -> bool:
-        ...
+    async def connect(self) -> bool: ...
 
     @abstractmethod
-    async def refresh_token(self) -> bool:
-        ...
+    async def refresh_token(self) -> bool: ...
 
     @abstractmethod
-    async def push_lead(self, lead_data: dict) -> PushResult:
-        ...
+    async def push_lead(self, lead_data: dict) -> PushResult: ...
 
     @abstractmethod
-    async def pull_status(self, external_id: str) -> dict | None:
-        ...
+    async def pull_status(self, external_id: str) -> dict | None: ...
 
     async def disconnect(self) -> bool:
         self._connected = False

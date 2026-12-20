@@ -4,7 +4,15 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import LeadConversation, Organization, User, CRMConfig, PushLog, UsageLog, DailyOrgSummary
+from app.database.models import (
+    LeadConversation,
+    Organization,
+    User,
+    CRMConfig,
+    PushLog,
+    UsageLog,
+    DailyOrgSummary,
+)
 from app.database.session import async_session_factory
 from app.services.billing import is_billing_current
 
@@ -45,7 +53,12 @@ async def update_conversation(
     tenant_id: UUID | None = None,
     **kwargs,
 ) -> LeadConversation | None:
-    logger.info("CRUD update_conversation: session_id=%s tenant_id=%s kwargs=%s", session_id, tenant_id, list(kwargs.keys()))
+    logger.info(
+        "CRUD update_conversation: session_id=%s tenant_id=%s kwargs=%s",
+        session_id,
+        tenant_id,
+        list(kwargs.keys()),
+    )
     stmt = (
         update(LeadConversation)
         .where(LeadConversation.session_id == session_id)
@@ -101,7 +114,7 @@ async def get_organization_by_widget_key(
     result = await session.execute(
         select(Organization).where(
             Organization.widget_key == widget_key,
-            Organization.is_active == True,
+            Organization.is_active.is_(True),
         )
     )
     org = result.scalar_one_or_none()
@@ -153,7 +166,9 @@ async def get_crm_config(
     organization_id: UUID,
     integration_type: str | None = None,
 ) -> CRMConfig | None:
-    stmt = select(CRMConfig).where(CRMConfig.organization_id == organization_id, CRMConfig.is_active == True)
+    stmt = select(CRMConfig).where(
+        CRMConfig.organization_id == organization_id, CRMConfig.is_active.is_(True)
+    )
     if integration_type:
         stmt = stmt.where(CRMConfig.integration_type == integration_type)
     result = await session.execute(stmt)

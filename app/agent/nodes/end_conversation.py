@@ -28,14 +28,27 @@ def create_end_conversation_node(model: ChatGoogleGenerativeAI):
         raw_last = user_msgs[-1].content if user_msgs else ""
         user_message = safe_text(raw_last)
         tenant_id = _parse_tenant_id(state.get("tenant_id"))
-        logger.info("NODE end_conversation ENTERED: session=%s tenant=%s lead_status=%s",
-                    state.get("session_id"), tenant_id, state.get("lead_status"))
+        logger.info(
+            "NODE end_conversation ENTERED: session=%s tenant=%s lead_status=%s",
+            state.get("session_id"),
+            tenant_id,
+            state.get("lead_status"),
+        )
 
         lead_data = {
-            k: state.get(k) for k in [
-                "lead_name", "company_name", "industry", "budget", "timeline",
-                "problem_statement", "qualification_score", "lead_status",
-                "meeting_time", "booking_confirmed", "human_escalated",
+            k: state.get(k)
+            for k in [
+                "lead_name",
+                "company_name",
+                "industry",
+                "budget",
+                "timeline",
+                "problem_statement",
+                "qualification_score",
+                "lead_status",
+                "meeting_time",
+                "booking_confirmed",
+                "human_escalated",
             ]
         }
         await update_crm(state["session_id"], lead_data, tenant_id=tenant_id)
@@ -47,22 +60,31 @@ def create_end_conversation_node(model: ChatGoogleGenerativeAI):
             try:
                 await notify_tenant(tenant_id, state)
             except Exception as e:
-                logger.warning("notify_tenant failed for session=%s: %s", state.get("session_id"), e)
+                logger.warning(
+                    "notify_tenant failed for session=%s: %s", state.get("session_id"), e
+                )
 
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(state.get("vertical")).END_CONVERSATION_PROMPT.format(
-                lead_name=state.get("lead_name", "there"),
-                company_name=state.get("company_name", "your company"),
-                lead_status=state.get("lead_status", "new"),
-                booking_confirmed=state.get("booking_confirmed", False),
-                human_escalated=state.get("human_escalated", False),
-                input=user_message,
-            )),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(state.get("vertical")).END_CONVERSATION_PROMPT.format(
+                        lead_name=state.get("lead_name", "there"),
+                        company_name=state.get("company_name", "your company"),
+                        lead_status=state.get("lead_status", "new"),
+                        booking_confirmed=state.get("booking_confirmed", False),
+                        human_escalated=state.get("human_escalated", False),
+                        input=user_message,
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         response_text = safe_text(response.content)
-        logger.info("NODE end_conversation EXIT: session=%s response=%s",
-                    state.get("session_id"), log_fingerprint(response_text))
+        logger.info(
+            "NODE end_conversation EXIT: session=%s response=%s",
+            state.get("session_id"),
+            log_fingerprint(response_text),
+        )
 
         return {
             "messages": [AIMessage(content=response.content)],

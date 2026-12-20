@@ -1,8 +1,5 @@
 import json
 import logging
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-from typing import Any
 from uuid import UUID
 
 from app.config.settings import settings
@@ -16,7 +13,8 @@ _redis = None
 async def get_redis():
     global _redis
     if _redis is None:
-        from redis.asyncio import Redis, from_url
+        from redis.asyncio import from_url
+
         if not settings.redis_url:
             logger.info("REDIS_URL not set — running without Redis")
             _redis = None
@@ -101,7 +99,9 @@ class RedisSlidingWindowRateLimiter:
         now_ms = int(__import__("time").time() * 1000)
         window_ms = window * 1000
         try:
-            result = await r.eval(_RATE_LIMIT_SCRIPT, 1, key, str(now_ms), str(window_ms), str(rpm_limit))
+            result = await r.eval(
+                _RATE_LIMIT_SCRIPT, 1, key, str(now_ms), str(window_ms), str(rpm_limit)
+            )
             if isinstance(result, list):
                 result = result[0] if result else 0
             return float(result or 0)
@@ -111,6 +111,7 @@ class RedisSlidingWindowRateLimiter:
 
 
 # ── Session cache ────────────────────────────────────────────────────────
+
 
 def _session_cache_key(session_id: str, tenant_id: UUID) -> str:
     """Tenant-scoped session cache key.
@@ -191,19 +192,27 @@ async def get_cached_tenant_config(tenant_id: UUID) -> dict | None:
 
 # ── CRM push retry queue ─────────────────────────────────────────────────
 
-async def enqueue_crm_push(tenant_id: UUID, session_id: str, lead_data: dict, integration_type: str) -> None:
+CRM_PUSH_QUEUE = "crm:push:queue"
+
+
+async def enqueue_crm_push(
+    tenant_id: UUID, session_id: str, lead_data: dict, integration_type: str
+) -> None:
     r = await get_redis()
     if r is None:
         return
     try:
-        payload = json.dumps({
-            "tenant_id": str(tenant_id),
-            "session_id": session_id,
-            "lead_data": lead_data,
-            "integration_type": integration_type,
-            "attempt": 1,
-        }, default=str)
-        await r.lpush("crm:push:queue", payload)
+        payload = json.dumps(
+            {
+                "tenant_id": str(tenant_id),
+                "session_id": session_id,
+                "lead_data": lead_data,
+                "integration_type": integration_type,
+                "attempt": 1,
+            },
+            default=str,
+        )
+        await r.lpush(CRM_PUSH_QUEUE, payload)
         logger.info("CRM push enqueued tenant=%s session=%s", tenant_id, session_id)
     except Exception as e:
         logger.warning("enqueue_crm_push error: %s", e)
@@ -214,7 +223,7 @@ async def dequeue_crm_push(timeout: int = 5) -> dict | None:
     if r is None:
         return None
     try:
-        result = await r.brpop("crm:push:queue", timeout=timeout)
+        result = await r.brpop(CRM_PUSH_QUEUE, timeout=timeout)
         if result:
             _, payload = result
             return json.loads(payload)

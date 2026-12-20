@@ -56,7 +56,6 @@ from uuid import UUID
 
 import httpx
 
-from app.config.settings import settings
 from app.integrations.base import CRMIntegration, CRMConfig, PushResult
 from app.integrations.registry import register_integration
 
@@ -98,7 +97,9 @@ class AMS360Integration(CRMIntegration):
 
     async def push_lead(self, lead_data: dict) -> PushResult:
         if not self._connected and not await self.connect():
-            return PushResult(success=False, status="connect_failed", error_message="Could not connect to AMS360")
+            return PushResult(
+                success=False, status="connect_failed", error_message="Could not connect to AMS360"
+            )
 
         payload = self._build_payload(lead_data)
         headers = {"Authorization": f"Bearer {self._token}", "Content-Type": "application/json"}
@@ -114,10 +115,18 @@ class AMS360Integration(CRMIntegration):
                 data = resp.json()
                 client_id = data.get("id") or data.get("clientId")
                 logger.info("AMS360 push success tenant=%s client_id=%s", self.tenant_id, client_id)
-                return PushResult(success=True, external_id=str(client_id), status="pushed", raw_response=data)
+                return PushResult(
+                    success=True, external_id=str(client_id), status="pushed", raw_response=data
+                )
         except httpx.HTTPStatusError as e:
-            logger.error("AMS360 push failed tenant=%s status=%s", self.tenant_id, e.response.status_code)
-            return PushResult(success=False, status=f"http_{e.response.status_code}", error_message=e.response.text[:500])
+            logger.error(
+                "AMS360 push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
+            )
+            return PushResult(
+                success=False,
+                status=f"http_{e.response.status_code}",
+                error_message=e.response.text[:500],
+            )
         except Exception as e:
             logger.error("AMS360 push exception tenant=%s: %s", self.tenant_id, e)
             return PushResult(success=False, status="error", error_message=str(e))

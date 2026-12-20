@@ -30,9 +30,7 @@ def log_fingerprint(content) -> str:
 
 _PERIODIC_RE = re.compile(r"\s*(/mo|/month|/yr|/year|per\s*month|per\s*year)\s*$", re.I)
 
-_NUMBER_RE = re.compile(
-    r"^(?P<value>[\d.]+)\s*(?P<unit>m|mn|million|M|lakh|L|crore|Cr|cr|k|K)?$"
-)
+_NUMBER_RE = re.compile(r"^(?P<value>[\d.]+)\s*(?P<unit>m|mn|million|M|lakh|L|crore|Cr|cr|k|K)?$")
 _RANGE_SEP_RE = re.compile(r"\s*(?:-|to)\s*")
 
 _CRORE = 10_000_000
@@ -88,12 +86,12 @@ def parse_budget(raw: object) -> float | None:
         cleaned,
     )
     if m:
-        l = _parse_value(m.group("left"), m.group("unit"))
+        left = _parse_value(m.group("left"), m.group("unit"))
         r = _parse_value(m.group("right"), m.group("unit"))
-        if l is not None and r is not None:
-            return (l + r) / 2.0
-        if l is not None:
-            return l
+        if left is not None and r is not None:
+            return (left + r) / 2.0
+        if left is not None:
+            return left
         if r is not None:
             return r
 

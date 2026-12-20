@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
-from app.api.deps import get_current_user, require_role
+from app.api.deps import require_role
 from app.database.crud import get_organization_by_id, update_organization
 from app.database.session import async_session_factory
 from app.services.branding import get_branding, BrandingConfig
@@ -41,7 +41,9 @@ class BrandingOut(BaseModel):
     verification_instructions: str | None = None
 
 
-def _build_branding_out(org, b: BrandingConfig, verification_instructions: str | None = None) -> BrandingOut:
+def _build_branding_out(
+    org, b: BrandingConfig, verification_instructions: str | None = None
+) -> BrandingOut:
     return BrandingOut(
         brand_name=b.brand_name,
         logo_url=b.logo_url,
@@ -53,7 +55,9 @@ def _build_branding_out(org, b: BrandingConfig, verification_instructions: str |
         custom_domain=b.custom_domain,
         custom_domain_status=org.custom_domain_status,
         tls_status=org.tls_status,
-        domain_verification_token=org.domain_verification_token if org.custom_domain_status == "pending" else None,
+        domain_verification_token=org.domain_verification_token
+        if org.custom_domain_status == "pending"
+        else None,
         has_branding=b.has_branding,
         verification_instructions=verification_instructions,
     )
@@ -80,8 +84,14 @@ async def get_branding_endpoint(
             custom_domain=org.custom_domain,
         )
         instructions = None
-        if org.custom_domain and org.custom_domain_status == "pending" and org.domain_verification_token:
-            instructions = build_verification_instructions(org.custom_domain, org.domain_verification_token)
+        if (
+            org.custom_domain
+            and org.custom_domain_status == "pending"
+            and org.domain_verification_token
+        ):
+            instructions = build_verification_instructions(
+                org.custom_domain, org.domain_verification_token
+            )
         return _build_branding_out(org, b, instructions)
 
 
@@ -107,7 +117,9 @@ async def update_branding_endpoint(
             updates["logo_url"] = body.logo_url
         if body.primary_color is not None:
             if not body.primary_color.startswith("#") or len(body.primary_color) != 7:
-                raise HTTPException(status_code=422, detail="primary_color must be a hex color like #4F46E5")
+                raise HTTPException(
+                    status_code=422, detail="primary_color must be a hex color like #4F46E5"
+                )
             updates["primary_color"] = body.primary_color
         if body.custom_domain is not None:
             updates["custom_domain"] = body.custom_domain.lower().strip()
@@ -132,8 +144,14 @@ async def update_branding_endpoint(
             custom_domain=org.custom_domain,
         )
         instructions = None
-        if org.custom_domain and org.custom_domain_status == "pending" and org.domain_verification_token:
-            instructions = build_verification_instructions(org.custom_domain, org.domain_verification_token)
+        if (
+            org.custom_domain
+            and org.custom_domain_status == "pending"
+            and org.domain_verification_token
+        ):
+            instructions = build_verification_instructions(
+                org.custom_domain, org.domain_verification_token
+            )
         return _build_branding_out(org, b, instructions)
 
 
@@ -155,7 +173,10 @@ async def verify_domain_endpoint(
         if org.custom_domain_status == "verified":
             raise HTTPException(status_code=400, detail="Domain already verified")
         if not org.domain_verification_token:
-            raise HTTPException(status_code=400, detail="No verification token. Re-set the custom domain to generate one.")
+            raise HTTPException(
+                status_code=400,
+                detail="No verification token. Re-set the custom domain to generate one.",
+            )
 
         matched = await verify_domain_txt(org.custom_domain, org.domain_verification_token)
         if not matched:
@@ -169,7 +190,8 @@ async def verify_domain_endpoint(
             )
 
         await update_organization(
-            session, tenant_id,
+            session,
+            tenant_id,
             custom_domain_status="verified",
             tls_status="none",
         )
