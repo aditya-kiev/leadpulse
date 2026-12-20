@@ -27,3 +27,6 @@ passlib[bcrypt]>=1.7.4
 bcrypt<5
 python-multipart>=0.0.12
 stripe>=9.0.0
+
+
+email-validator>=2.2,<3

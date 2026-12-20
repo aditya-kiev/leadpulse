@@ -2,6 +2,8 @@ from datetime import datetime
 from enum import Enum
 from typing import Any
 
+from uuid import UUID, uuid5, NAMESPACE_URL
+from pydantic import EmailStr, StrictBool, ConfigDict, model_validator
 from pydantic import BaseModel, Field
 
 
@@ -121,3 +123,35 @@ class MeetingBookOut(BaseModel):
     confirmed: bool
     meeting_time: datetime | None = None
     message: str
+
+
+class CallbackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+    request_id: UUID | None = None
+    session_id: str | None = Field(None, min_length=1, max_length=255)
+    email: EmailStr = Field(max_length=254)
+    phone: str | None = Field(None, pattern=r"^\+[1-9][0-9]{7,14}$")
+    name: str | None = Field(None, max_length=120)
+    message: str | None = Field(None, max_length=500)
+    contact_permission: StrictBool
+
+    @model_validator(mode="after")
+    def consent_and_identity(self):
+        if not self.contact_permission or not (self.request_id or self.session_id):
+            raise ValueError("Explicit permission and request identity required")
+        if any("\x00" in (value or "") for value in (self.name, self.message, self.session_id)):
+            raise ValueError("Invalid character")
+        return self
+
+    def identity(self) -> UUID:
+        if self.request_id:
+            return self.request_id
+        try:
+            return UUID(self.session_id)
+        except ValueError:
+            return uuid5(NAMESPACE_URL, "leadpulse:callback:" + self.session_id)
+
+
+class CallbackReceipt(BaseModel):
+    request_id: UUID
+    received: bool = True

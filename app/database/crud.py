@@ -1,6 +1,9 @@
 import logging
 from uuid import UUID
 
+from sqlalchemy.dialects.postgresql import insert
+from app.models.schemas import CallbackIn
+from app.database.models import CallbackRequest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -319,3 +322,45 @@ async def get_push_logs(
     )
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+class CallbackConflict(Exception):
+    pass
+
+
+class UnknownSession(Exception):
+    pass
+
+
+async def store_callback(db: AsyncSession, tenant_id: UUID, payload: CallbackIn) -> CallbackRequest:
+    """Resolve a race using PostgreSQL's unique index. Commit belongs to the caller."""
+    if payload.session_id:
+        found = await db.scalar(
+            select(LeadConversation.id).where(
+                LeadConversation.tenant_id == tenant_id,
+                LeadConversation.session_id == payload.session_id,
+            )
+        )
+        if not found:
+            raise UnknownSession
+    values = payload.model_dump()
+    values["request_id"] = payload.identity()
+    statement = (
+        insert(CallbackRequest)
+        .values(tenant_id=tenant_id, **values)
+        .on_conflict_do_nothing(constraint="uq_callback_tenant_request")
+        .returning(CallbackRequest)
+    )
+    row = await db.scalar(statement)
+    if row is None:
+        row = (
+            await db.execute(
+                select(CallbackRequest).where(
+                    CallbackRequest.tenant_id == tenant_id,
+                    CallbackRequest.request_id == values["request_id"],
+                )
+            )
+        ).scalar_one()
+        if any(getattr(row, k) != v for k, v in values.items()):
+            raise CallbackConflict
+    return row
