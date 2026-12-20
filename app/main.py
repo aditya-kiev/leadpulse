@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.webhook import router as webhook_router, staff_router
 from app.api.conversation import router as conversation_router
 from app.api.export import router as export_router
+from app.api.privacy import router as privacy_router
 from app.api.debug import router as debug_router
 from app.api.demo import router as demo_router
 from app.api.auth import router as auth_router
@@ -259,6 +260,7 @@ app.include_router(webhook_router)
 app.include_router(staff_router)
 app.include_router(conversation_router)
 app.include_router(export_router)
+app.include_router(privacy_router)
 app.include_router(auth_router)
 app.include_router(demo_router)
 if settings.debug and settings.environment != "production":
@@ -284,12 +286,16 @@ async def case_studies_page() -> FileResponse:
 
 @app.get("/demo-realestate", include_in_schema=False)
 async def demo_realestate_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "demo-realestate-pro.html", media_type="text/html")
+    return FileResponse(
+        STATIC_DIR.parent / "legacy-demos" / "demo-realestate-pro.html", media_type="text/html"
+    )
 
 
 @app.get("/demo-insurance", include_in_schema=False)
 async def demo_insurance_page() -> FileResponse:
-    return FileResponse(STATIC_DIR / "demo-insurance-pro.html", media_type="text/html")
+    return FileResponse(
+        STATIC_DIR.parent / "legacy-demos" / "demo-insurance-pro.html", media_type="text/html"
+    )
 
 
 @app.get("/health", response_model=HealthOut)

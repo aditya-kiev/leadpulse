@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     allow_public_registration: bool = False
     max_message_length: int = 2000
     max_body_bytes: int = 65536
+    retention_days: int = 0
     session_rpm_limit: int = 20
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"

@@ -1,7 +1,7 @@
 import csv
 import io
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from app.api.webhook import staff_tenant
@@ -27,7 +27,11 @@ def csv_line(values):
 
 
 @router.get("/export.csv")
-async def export_callbacks(tenant=Depends(staff_tenant)):
+async def export_callbacks(request: Request, tenant=Depends(staff_tenant)):
+    from app.api.privacy import audit
+
+    audit("csv_export", tenant, request)
+
     async def rows():
         fields = ["request_id", "created_at", "name", "email", "phone", "message", "status"]
         yield csv_line(fields)
