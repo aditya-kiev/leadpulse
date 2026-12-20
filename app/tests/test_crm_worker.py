@@ -51,7 +51,7 @@ async def test_worker_drains_queued_push(monkeypatch):
     # dequeue, process_push, retry_with_backoff) is the real worker code.
     fake_integration = MagicMock()
     fake_integration.push_lead = AsyncMock(
-        return_value=PushResult(success=True, status="created", external_id="ext-1")
+        return_value=PushResult(success=True, http_status=201, external_id="ext-1")
     )
 
     logged: list[dict] = []
@@ -95,7 +95,7 @@ async def test_worker_drains_queued_push(monkeypatch):
 
             mock_resolve.assert_awaited_once_with(tenant_id)
             assert len(logged) == 1, "log_crm_push must have recorded the attempt"
-            assert logged[0]["status"] == "created"
+            assert logged[0]["status"] == "delivered"
             assert logged[0]["attempt"] == 2, (
                 "retry attempt must be recorded (1 initial attempt + 1 retry)"
             )

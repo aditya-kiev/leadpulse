@@ -1,3 +1,5 @@
+"""Beta. Vendor acceptance has not been verified."""
+
 import logging
 from uuid import UUID
 
@@ -33,7 +35,7 @@ class FollowUpBossIntegration(CRMIntegration):
                 self._connected = True
                 return True
         except Exception as e:
-            logger.warning("FUB connect failed tenant=%s: %s", self.tenant_id, e)
+            logger.warning("FUB connect failed tenant=%s: %s", self.tenant_id, type(e).__name__)
             return False
 
     async def refresh_token(self) -> bool:
@@ -44,7 +46,9 @@ class FollowUpBossIntegration(CRMIntegration):
             ok = await self.connect()
             if not ok:
                 return PushResult(
-                    success=False, status="connect_failed", error_message="Could not connect to FUB"
+                    success=False,
+                    status="failed" if self._api_key else "not_configured",
+                    error_message="Could not connect to FUB",
                 )
 
         payload = self._build_payload(lead_data)
@@ -57,15 +61,7 @@ class FollowUpBossIntegration(CRMIntegration):
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                logger.info(
-                    "FUB push success tenant=%s person_id=%s", self.tenant_id, data.get("id")
-                )
-                return PushResult(
-                    success=True,
-                    external_id=str(data.get("id")),
-                    status="pushed",
-                    raw_response=data,
-                )
+                return PushResult.from_response(resp, data.get("id"))
         except httpx.HTTPStatusError as e:
             logger.error(
                 "FUB push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
@@ -73,11 +69,11 @@ class FollowUpBossIntegration(CRMIntegration):
             return PushResult(
                 success=False,
                 status=f"http_{e.response.status_code}",
-                error_message=e.response.text[:500],
+                error_message="Provider rejected request",
             )
         except Exception as e:
-            logger.error("FUB push exception tenant=%s: %s", self.tenant_id, e)
-            return PushResult(success=False, status="error", error_message=str(e))
+            logger.error("FUB push exception tenant=%s: %s", self.tenant_id, type(e).__name__)
+            return PushResult(success=False, status="error", error_message=type(e).__name__)
 
     async def pull_status(self, external_id: str) -> dict | None:
         try:
@@ -117,6 +113,8 @@ class FollowUpBossIntegration(CRMIntegration):
         }
         if mapped.get("lead_type") == "individual":
             person.pop("company", None)
+        if mapped.get("contact_permission") and mapped.get("contact_email"):
+            person["emails"] = [{"value": mapped["contact_email"]}]
         return person
 
 

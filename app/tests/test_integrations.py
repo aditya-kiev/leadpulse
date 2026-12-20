@@ -19,9 +19,9 @@ TENANT_ID = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
 def test_push_result_defaults():
     r = PushResult(success=True)
-    assert r.success
+    assert not r.success
     assert r.external_id is None
-    assert r.status == "unknown"
+    assert r.status == "failed"
     assert r.error_message is None
     assert r.raw_response is None
     assert r.timestamp is not None
@@ -243,7 +243,7 @@ async def test_webhook_fallback_connect():
     integration = WebhookFallbackIntegration(
         TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
     )
-    assert await integration.connect() is True
+    assert await integration.connect() is False
 
 
 @pytest.mark.asyncio
@@ -252,8 +252,8 @@ async def test_webhook_fallback_push_lead():
         TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
     )
     result = await integration.push_lead({"lead_name": "Test"})
-    assert result.success is True
-    assert result.status == "logged"
+    assert result.success is False
+    assert result.status == "not_configured"
     assert result.external_id is None
 
 
@@ -263,7 +263,7 @@ async def test_webhook_fallback_pull_status():
         TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
     )
     result = await integration.pull_status("some-id")
-    assert result == {"external_id": "some-id", "status": "unknown"}
+    assert result == {"external_id": "some-id", "status": "unsupported"}
 
 
 # ── Registry ──────────────────────────────────────────────────────────────
@@ -556,9 +556,10 @@ async def test_fub_push_fallback_to_webhook():
 
     cfg = CRMConfig(integration_type="fub", credentials={"api_key": "test"})
     integration = FollowUpBossIntegration(TENANT_ID, cfg)
-    result = await integration.push_lead({"lead_name": "Test"})
+    with patch.object(integration, "connect", new=AsyncMock(return_value=False)):
+        result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "connect_failed"
+    assert result.status == "failed"
 
 
 # ── kvCORE Integration ────────────────────────────────────────────────────
@@ -586,7 +587,7 @@ async def test_kvcore_push_no_company_id():
     assert await integration.connect() is True
     result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "no_company_id"
+    assert result.status == "not_configured"
 
 
 # ── AMS360 Integration ────────────────────────────────────────────────────
@@ -610,4 +611,4 @@ async def test_ams360_push_without_connect():
     integration = AMS360Integration(TENANT_ID, cfg)
     result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "connect_failed"
+    assert result.status == "unsupported"

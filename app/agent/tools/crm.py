@@ -12,11 +12,12 @@ logger = logging.getLogger(__name__)
 async def update_crm(session_id: str, lead_data: dict, tenant_id: UUID | None = None) -> dict:
     if tenant_id is None:
         logger.info("CRM push skipped: no tenant_id for session=%s", session_id)
-        return {"status": "skipped", "reason": "no_tenant"}
+        return {"status": "not_configured", "reason": "no_tenant"}
 
     # Resolution must never break the conversation turn. If the CRM config
     # lookup itself fails (DB down, encryption key missing, ...), degrade to
     # a logged failure instead of raising into the graph node.
+    lead_data = {**lead_data, "session_id": session_id}
     try:
         integration = await resolve_integration(tenant_id)
     except Exception as e:
@@ -82,12 +83,18 @@ async def update_crm(session_id: str, lead_data: dict, tenant_id: UUID | None = 
     except Exception as log_err:
         logger.warning("Failed to log CRM push for session=%s: %s", session_id, log_err)
 
+        if result and result.success:
+            return {"status": "failed", "error": "receipt_not_stored"}
+
+    if result and result.status in ("unsupported", "not_configured"):
+        return {"status": result.status}
     if result and result.success:
         return {"status": result.status, "external_id": result.external_id}
 
     # Enqueue for async retry via Redis-backed queue
     try:
-        await enqueue_crm_push(tenant_id, session_id, lead_data, integration.integration_type)
+        if await enqueue_crm_push(tenant_id, session_id, lead_data, integration.integration_type):
+            return {"status": "queued"}
     except Exception as q_err:
         logger.warning("Failed to enqueue CRM push for session=%s: %s", session_id, q_err)
 

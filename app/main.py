@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.webhook import router as webhook_router, staff_router
 from app.api.conversation import router as conversation_router
+from app.api.export import router as export_router
 from app.api.debug import router as debug_router
 from app.api.demo import router as demo_router
 from app.api.auth import router as auth_router
@@ -184,6 +185,7 @@ async def resolve_tenant_from_domain(request: Request, call_next):
 app.include_router(webhook_router)
 app.include_router(staff_router)
 app.include_router(conversation_router)
+app.include_router(export_router)
 app.include_router(auth_router)
 app.include_router(demo_router)
 if settings.debug and settings.environment != "production":

@@ -1,3 +1,5 @@
+"""Beta. Vendor acceptance has not been verified."""
+
 import logging
 from uuid import UUID
 
@@ -40,6 +42,8 @@ class KVCoreIntegration(CRMIntegration):
                     )
                     if resp.status_code == 200:
                         data = resp.json()
+                        if not data.get("access_token"):
+                            return False
                         self._access_token = data.get("access_token")
                         self._refresh_token_val = data.get("refresh_token")
                         self._connected = True
@@ -49,7 +53,9 @@ class KVCoreIntegration(CRMIntegration):
                     )
                     return False
             except Exception as e:
-                logger.warning("kvCORE connect failed tenant=%s: %s", self.tenant_id, e)
+                logger.warning(
+                    "kvCORE connect failed tenant=%s: %s", self.tenant_id, type(e).__name__
+                )
                 return False
         logger.warning("kvCORE no credentials for tenant=%s", self.tenant_id)
         return False
@@ -68,6 +74,8 @@ class KVCoreIntegration(CRMIntegration):
                 )
                 if resp.status_code == 200:
                     data = resp.json()
+                    if not data.get("access_token"):
+                        return False
                     self._access_token = data.get("access_token")
                     self._refresh_token_val = data.get("refresh_token")
                     self._connected = True
@@ -82,7 +90,7 @@ class KVCoreIntegration(CRMIntegration):
             if not ok:
                 return PushResult(
                     success=False,
-                    status="connect_failed",
+                    status="failed" if self._api_key and self._api_secret else "not_configured",
                     error_message="Could not connect to kvCORE",
                 )
 
@@ -120,10 +128,7 @@ class KVCoreIntegration(CRMIntegration):
                 resp.raise_for_status()
                 data = resp.json()
                 lead_id = data.get("id") or data.get("data", {}).get("id")
-                logger.info("kvCORE push success tenant=%s lead_id=%s", self.tenant_id, lead_id)
-                return PushResult(
-                    success=True, external_id=str(lead_id), status="pushed", raw_response=data
-                )
+                return PushResult.from_response(resp, lead_id)
         except httpx.HTTPStatusError as e:
             logger.error(
                 "kvCORE push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
@@ -131,11 +136,11 @@ class KVCoreIntegration(CRMIntegration):
             return PushResult(
                 success=False,
                 status=f"http_{e.response.status_code}",
-                error_message=e.response.text[:500],
+                error_message="Provider rejected request",
             )
         except Exception as e:
-            logger.error("kvCORE push exception tenant=%s: %s", self.tenant_id, e)
-            return PushResult(success=False, status="error", error_message=str(e))
+            logger.error("kvCORE push exception tenant=%s: %s", self.tenant_id, type(e).__name__)
+            return PushResult(success=False, status="error", error_message=type(e).__name__)
 
     async def pull_status(self, external_id: str) -> dict | None:
         if not self._connected and not await self.connect():
@@ -149,13 +154,20 @@ class KVCoreIntegration(CRMIntegration):
                 resp.raise_for_status()
                 return resp.json()
         except Exception as e:
-            logger.warning("kvCORE pull_status failed tenant=%s: %s", self.tenant_id, e)
+            logger.warning(
+                "kvCORE pull_status failed tenant=%s: %s", self.tenant_id, type(e).__name__
+            )
             return None
 
     def _build_payload(self, lead_data: dict) -> dict:
         mapped = self._apply_field_mapping(lead_data)
         return {
             "lead": {
+                **(
+                    {"email": mapped["contact_email"]}
+                    if mapped.get("contact_permission") and mapped.get("contact_email")
+                    else {}
+                ),
                 "firstName": (mapped.get("lead_name") or "").split(" ")[0],
                 "lastName": " ".join((mapped.get("lead_name") or "").split(" ")[1:]),
                 "company": mapped.get("company_name"),

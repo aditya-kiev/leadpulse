@@ -7,7 +7,7 @@ A multi-tenant, AI-powered lead qualification system built with LangGraph, FastA
 - **Multi-tenant by design**: an `organizations` table is the tenant root. Every tenant has its own `widget_key` (used by the browser widget for auth), its own Gemini API key, vertical / business-name config, branding, CRM config, analytics, and billing status.
 - **Onboarding is white-glove**: clients are provisioned via `scripts/onboard_client.py`, not self-serve. A public `/auth/register` endpoint exists (creates an org + `org_admin` user), but the CLI is the primary provisioning path and issues the tenant widget key.
 - **Billing is manual-first**: `scripts/manage_billing.py` tracks `trialing | active | past_due | suspended | canceled` and a dunning worklist. An optional Stripe webhook (`POST /billing/webhook`, behind `STRIPE_ENABLED`) automates status transitions. A suspended org's widget stops responding without touching the `is_active` flag.
-- **CRM integrations**: per-tenant CRM config, with encrypted credentials (Fernet via `app/integrations/encryption.py`). Supported types: `fub`, `kvcore`, `ams360`, plus a `webhook` fallback (see `app/integrations/registry.py`).
+- **CRM integrations**: per-tenant CRM config, with encrypted credentials (Fernet via `app/integrations/encryption.py`). Beta adapters include `fub`, `kvcore` and a signed HTTPS `webhook`. AMS360 is unsupported (see `app/integrations/registry.py`).
 - **Reliability**: a background `crm_worker` drains the Redis retry queue for failed synchronous CRM pushes; a daily analytics rollup scheduler runs at 00:00 UTC; startup guards fail fast on misconfiguration.
 
 ## Quick Start
@@ -116,10 +116,10 @@ A `suspended` org keeps `is_active=True` (it still exists) but
 Per tenant, set `integration_type` to one of the supported types and store
 credentials (encrypted at rest):
 
-- `fub` — Follow Up Boss (API key)
-- `kvcore` — kvCORE (OAuth2)
-- `ams360` — AMS360 (token-based)
-- `webhook` — generic webhook fallback (also used when no CRM config exists)
+- `fub` — Follow Up Boss (beta, live acceptance unverified)
+- `kvcore` — kvCORE (beta, live acceptance unverified)
+- `ams360` — Unsupported. Requires SOAP/WCF WSAPI and a Vertafore partner agreement. Onboarding does not offer this connector.
+- `webhook` — Requires an operator-approved HTTPS url and signing_secret. Verify X-LeadPulse-Signature as sha256= plus the hex HMAC-SHA256 of the raw JSON body. Deduplicate by Idempotency-Key and return a 2xx JSON response with id. Missing configuration never counts as delivered.
 
 Resolved per tenant so each client can point at its own CRM. Failed synchronous
 pushes are enqueued for the `crm_worker` retry.
@@ -276,3 +276,7 @@ The suite runs against a real Postgres + Redis test setup (not mocked DB/Redis
 calls). New DB/Redis-touching features are expected to follow that real-infra
 pattern (see `app/tests/test_password_reset.py`,
 `app/tests/test_auth_rate_limit.py`, `app/tests/test_webhook_rate_limit.py`).
+
+## Callback export and retries
+
+Org admins can download their consented requests at GET /leads/export.csv and inspect GET /leads/integrations. The CRM worker waits up to 60 seconds per empty BRPOP (about 43,200 idle pops per 30 days). The fifth failed attempt goes to the restricted Redis list crm:push:queue:dead. Review receipts before replay. BRPOP is destructive, so reconcile against durable lead records after abrupt termination.
