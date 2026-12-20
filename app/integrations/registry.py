@@ -12,7 +12,7 @@ from app.integrations.webhook_fallback import WebhookFallbackIntegration
 
 logger = logging.getLogger(__name__)
 
-_INTEGRATION_MAP: dict[str, type[CRMIntegration]] = {}
+_INTEGRATION_MAP: dict[str, type[CRMIntegration]] = {"webhook": WebhookFallbackIntegration}
 
 
 def register_integration(integration_type: str, cls: type[CRMIntegration]):

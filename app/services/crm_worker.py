@@ -15,9 +15,11 @@ import logging
 from uuid import UUID
 
 from app.integrations.registry import resolve_integration
-from app.integrations.retry import retry_with_backoff
+import json
+from app.integrations.base import PushResult
+from app.services import redis as redis_service
 from app.database.crud import log_crm_push
-from app.services.redis import dequeue_crm_push, get_redis, close_redis
+from app.services.redis import get_redis, close_redis
 
 logger = logging.getLogger(__name__)
 
@@ -27,76 +29,76 @@ BACKOFF_DELAY = 5.0
 
 async def process_push(payload: dict) -> None:
     tenant_id = UUID(payload["tenant_id"])
-    session_id = payload["session_id"]
-    lead_data = payload["lead_data"]
-    integration_type = payload["integration_type"]
-    attempt = payload.get("attempt", 1)
-
-    logger.info(
-        "CRM worker processing push tenant=%s session=%s attempt=%s", tenant_id, session_id, attempt
-    )
-
+    attempt = payload.get("attempt", 1) + 1
     try:
         integration = await resolve_integration(tenant_id)
-        result = await retry_with_backoff(
-            integration.push_lead,
-            lead_data,
-            max_retries=2,
-            base_delay=BACKOFF_DELAY,
-        )
-        await log_crm_push(
-            organization_id=tenant_id,
-            integration_type=integration_type,
-            session_id=session_id,
-            status=result.status if result else "failed",
-            attempt=attempt + 1,
-            lead_data=lead_data,
-            response_data=result.raw_response if result else None,
-            error_message=result.error_message if result else None,
-        )
-        if result.success:
-            logger.info("CRM worker push SUCCESS tenant=%s session=%s", tenant_id, session_id)
-        else:
-            logger.warning(
-                "CRM worker push FAILED tenant=%s session=%s attempt=%s",
-                tenant_id,
-                session_id,
-                attempt,
-            )
-    except Exception as e:
-        logger.error("CRM worker push EXCEPTION tenant=%s session=%s: %s", tenant_id, session_id, e)
-        await log_crm_push(
-            organization_id=tenant_id,
-            integration_type=integration_type,
-            session_id=session_id,
-            status="worker_failed",
-            attempt=attempt + 1,
-            lead_data=lead_data,
-            error_message=str(e),
-        )
+        result = await integration.push_lead(payload["lead_data"])
+    except Exception:
+        result = PushResult(False, error_message="Provider error")
+    await log_crm_push(
+        organization_id=tenant_id,
+        integration_type=payload["integration_type"],
+        session_id=payload["session_id"],
+        status=result.status,
+        attempt=attempt,
+        lead_data=payload["lead_data"],
+        response_data=result.raw_response,
+        error_message=result.error_message,
+    )
+    if result.status != "failed":
+        return
+    r = await get_redis()
+    if r is None:
+        raise RuntimeError("Retry storage unavailable")
+    payload = {**payload, "attempt": attempt}
+    if attempt >= MAX_RETRIES:
+        await r.lpush(redis_service.CRM_PUSH_QUEUE + ":dead", json.dumps(payload))
+        return
+    await asyncio.sleep(min(60, BACKOFF_DELAY * 2 ** (attempt - 2)))
+    await r.lpush(redis_service.CRM_PUSH_QUEUE, json.dumps(payload))
 
 
 async def run_worker():
+    import signal
+    from redis.asyncio import from_url
+    from app.config.settings import settings
+
     logger.info("CRM push worker starting...")
     r = await get_redis()
     if r is None:
         logger.warning("Redis unavailable, CRM push worker cannot start")
         return
 
-    logger.info("CRM push worker polling for jobs...")
-    while True:
-        try:
-            payload = await dequeue_crm_push(timeout=5)
-            if payload is not None:
-                await process_push(payload)
-        except asyncio.CancelledError:
-            break
-        except Exception as e:
-            logger.error("CRM worker error: %s", e)
-            await asyncio.sleep(1)
-
-    await close_redis()
-    logger.info("CRM push worker stopped")
+    stopping = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    try:
+        loop.add_signal_handler(signal.SIGTERM, stopping.set)
+    except (NotImplementedError, RuntimeError):
+        pass
+    queue = redis_service.CRM_PUSH_QUEUE
+    # Dedicated connection so BRPOP never hits the normal 2s socket deadline.
+    reader = from_url(settings.redis_url, decode_responses=True, socket_timeout=65)
+    try:
+        while not stopping.is_set():
+            try:
+                item = await reader.brpop(queue, timeout=60)
+                if item:
+                    try:
+                        await process_push(json.loads(item[1]))
+                    except asyncio.CancelledError:
+                        await r.rpush(queue, item[1])
+                        raise
+                    except Exception:
+                        await r.lpush(queue + ":dead", item[1])
+                        logger.exception("CRM processing failed")
+            except asyncio.CancelledError:
+                break
+            except Exception:
+                logger.warning("CRM worker storage unavailable")
+                await asyncio.sleep(2)
+    finally:
+        await reader.aclose()
+        await close_redis()
 
 
 def main():

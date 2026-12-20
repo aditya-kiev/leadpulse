@@ -293,7 +293,7 @@ def _setup_checklist(
         "   the dashboard and prompts.",
         "",
         "4. CRM INTEGRATION (optional)",
-        "   Add a crm_configs row for fub / kvcore / ams360 with encrypted credentials so",
+        "   Add a crm_configs row for fub / kvcore / webhook with encrypted credentials so",
         "   qualified leads are pushed automatically.",
         "",
         "5. HOT-LEAD NOTIFICATIONS (optional)",
