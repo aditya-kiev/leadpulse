@@ -155,3 +155,4 @@ class CallbackIn(BaseModel):
 class CallbackReceipt(BaseModel):
     request_id: UUID
     received: bool = True
+    fallback: str = "For urgent help, use the business contact page."

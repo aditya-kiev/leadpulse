@@ -1,4 +1,5 @@
 import asyncio
+import httpx
 import hashlib
 import logging
 from datetime import datetime, timezone
@@ -17,7 +18,9 @@ def _body_fingerprint(body: str) -> str:
     return f"len={len(body or '')} sha256={digest}"
 
 
-async def send_email(to: str, subject: str, body: str) -> dict:
+async def send_email(
+    to: str, subject: str, body: str, *, idempotency_key: str | None = None
+) -> dict:
     """Send an email via Resend, or fall back to an in-memory stub when no
     API key is configured (local dev).
 
@@ -28,10 +31,13 @@ async def send_email(to: str, subject: str, body: str) -> dict:
     now = datetime.now(timezone.utc).isoformat()
 
     if not settings.resend_api_key:
-        logger.debug("email stub: to=%s subject=%s body=%s", to, subject, _body_fingerprint(body))
+        logger.debug("email stub %s", _body_fingerprint(body))
+        if idempotency_key:
+            return {"status": "stub", "reason": "stub", "id": None}
         entry = {
             "id": f"stub-{len(_EMAIL_LOG)}",
-            "status": "sent",
+            "status": "stub",
+            "reason": "stub",
             "to": to,
             "subject": subject,
             "body": body,
@@ -45,22 +51,27 @@ async def send_email(to: str, subject: str, body: str) -> dict:
 
         resp = httpx.post(
             _RESEND_ENDPOINT,
-            headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+            headers={
+                "Authorization": f"Bearer {settings.resend_api_key}",
+                **({"Idempotency-Key": idempotency_key} if idempotency_key else {}),
+            },
             json={
                 "from": settings.resend_from_email,
                 "to": [to],
                 "subject": subject,
                 "text": body,
             },
-            timeout=30.0,
+            timeout=10.0,
         )
         resp.raise_for_status()
         return resp.json()
 
     try:
-        result = await asyncio.to_thread(_send)
+        result = await asyncio.wait_for(asyncio.to_thread(_send), timeout=10)
         message_id = result.get("id")
-        logger.debug("email sent: id=%s to=%s", message_id, to)
+        if not message_id:
+            return {"status": "failed", "reason": "unknown", "id": None}
+        logger.debug("email accepted: id=%s", message_id)
         return {
             "id": message_id,
             "status": "sent",
@@ -70,7 +81,12 @@ async def send_email(to: str, subject: str, body: str) -> dict:
             "sent_at": now,
         }
     except Exception as e:
-        logger.warning("email failed: %s", e)
+        logger.warning("email failed: %s", type(e).__name__)
+        reason = "unknown"
+        if isinstance(e, (httpx.TimeoutException, TimeoutError)):
+            reason = "timeout"
+        elif isinstance(e, httpx.HTTPStatusError):
+            reason = "rate_limited" if e.response.status_code == 429 else "rejected"
         return {
             "id": None,
             "status": "failed",
@@ -78,7 +94,7 @@ async def send_email(to: str, subject: str, body: str) -> dict:
             "subject": subject,
             "body": body,
             "sent_at": now,
-            "error": str(e),
+            "reason": reason,
         }
 
 

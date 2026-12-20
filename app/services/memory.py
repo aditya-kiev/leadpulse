@@ -88,7 +88,7 @@ class ConversationMemory:
                         phone=state.get("contact_phone"),
                         contact_permission=True,
                     )
-                    await store_callback(db_session, tenant_id, payload)
+                    callback = await store_callback(db_session, tenant_id, payload)
                     send_crm = permission is not True
                 await update_conversation(
                     db_session,
@@ -121,6 +121,10 @@ class ConversationMemory:
                     human_escalated=state.get("human_escalated", False),
                 )
                 await invalidate_session_cache(session_id, tenant_id)
+                if submit:
+                    from app.services.notifications import dispatch_callback
+
+                    await dispatch_callback(db_session, tenant_id, callback.id)
                 if send_crm:
                     from app.agent.nodes.end_conversation import sync_callback
 

@@ -47,3 +47,33 @@ def create_human_handoff_node(model: ChatGoogleGenerativeAI):
         }
 
     return human_handoff_node
+
+
+def route_request(state, message):
+    import re
+    from app.agent.nodes.info_collection import contact_reply
+
+    if re.search(r"\b(stop|unsubscribe|leave me alone|do not contact)\b", message, re.I):
+        state.update(
+            contact_permission=False,
+            contact_step="done",
+            current_node="end",
+            contact_email=None,
+            contact_phone=None,
+            human_escalated=False,
+        )
+        return contact_reply(state, "Understood. I’ll stop asking questions.")
+    if re.search(
+        r"\b(human|agent|real person|call me|representative|angry|furious|frustrated|denied|ghosted|ridiculous)\b",
+        message,
+        re.I,
+    ):
+        state.update(current_node="human_handoff", human_escalated=True)
+        if state.get("contact_permission"):
+            return contact_reply(state, "Your callback request is already on file.")
+        state.update(contact_step="email")
+        return contact_reply(
+            state,
+            "I can request an email reply from a person. What email should the team use? For immediate help, use the contact page on our website.",
+        )
+    return None

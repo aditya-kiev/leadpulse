@@ -393,7 +393,9 @@ async def run_agent(
         turn_input["meeting_time"] = None
     from app.agent.nodes.info_collection import contact_turn
 
-    response = contact_turn(turn_input, message)
+    from app.agent.nodes.human_handoff import route_request
+
+    response = route_request(turn_input, message) or contact_turn(turn_input, message)
     if response is not None:
         return response
     tenant_api_key = await resolve_tenant_gemini_key(tenant_id)

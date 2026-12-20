@@ -185,7 +185,7 @@ async def test_email_stub_fallback_without_key():
     with patch.object(settings, "resend_api_key", ""):
         result = await send_email("admin@acme.com", "Hot lead", "Hello")
 
-    assert result["status"] == "sent"
+    assert result["status"] == "stub"
     assert result["id"].startswith("stub-")
     assert result["to"] == "admin@acme.com"
     assert result["subject"] == "Hot lead"
@@ -211,3 +211,20 @@ async def test_email_calls_resend_when_configured():
     assert result["id"] == "re_123"
     assert result["status"] == "sent"
     assert result["to"] == "admin@acme.com"
+
+
+async def test_email_rejection_propagates_without_private_logs(caplog):
+    import httpx
+
+    recipient = "private@example.com"
+    with (
+        patch("app.services.notifications.get_org_admin_email", return_value=recipient),
+        patch("app.config.settings.settings.resend_api_key", "synthetic"),
+        patch(
+            "httpx.post",
+            return_value=httpx.Response(429, request=httpx.Request("POST", "https://example.com")),
+        ),
+    ):
+        result = await notify_tenant(TENANT_ID, _state())
+        assert result["reason"] == "rate_limited"
+        assert recipient not in caplog.text
