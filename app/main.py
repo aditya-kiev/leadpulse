@@ -350,3 +350,64 @@ if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=settings.debug)
+
+
+def valid_fallback(value):
+    import re
+    from urllib.parse import urlsplit
+
+    if re.fullmatch(r"tel:\+?[1-9]\d{6,14}", value):
+        return True
+    if re.search(r"[\s\\\x00-\x1f\x7f@]", value):
+        return False
+    try:
+        url = urlsplit(value)
+        return bool(
+            url.scheme == "https"
+            and url.hostname
+            and re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", url.hostname)
+            and url.port in (None, 443)
+        )
+    except ValueError:
+        return False
+
+
+@app.get("/intake", include_in_schema=False)
+async def intake(k: str = "", fb: str = ""):
+    from app.database.session import async_session_factory
+    from app.database.crud import get_organization_by_widget_key
+    from fastapi.responses import HTMLResponse, PlainTextResponse
+    from html import escape
+    from string import Template
+    import secrets
+    import re
+
+    async with async_session_factory() as db:
+        org = await get_organization_by_widget_key(db, k) if k and len(k) <= 128 else None
+    if not org:
+        return PlainTextResponse("Not found", 404)
+    if fb and not valid_fallback(fb):
+        return PlainTextResponse("Invalid fallback", 400)
+    origins = settings.intake_frame_origins.get(str(org.id), [])
+    ancestors = (
+        " ".join(o for o in origins if re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?", o))
+        or "'none'"
+    )
+    nonce = secrets.token_urlsafe(24)
+    fallback = (
+        f'<a href="{escape(fb)}">Contact the team directly</a>'
+        if fb
+        else "You can also use the contact page on our website."
+    )
+    html = Template((STATIC_DIR / "intake.html").read_text(encoding="utf-8-sig")).substitute(
+        brand=escape(org.brand_name or org.name), fallback=fallback, nonce=nonce
+    )
+    return HTMLResponse(
+        html,
+        headers={
+            "Content-Security-Policy": f"default-src 'self'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors {ancestors}",
+            "X-Content-Type-Options": "nosniff",
+            "Referrer-Policy": "no-referrer",
+            "Cache-Control": "no-store",
+        },
+    )
