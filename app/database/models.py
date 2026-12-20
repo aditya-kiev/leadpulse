@@ -105,6 +105,11 @@ class LeadConversation(Base):
         UUID(as_uuid=True), ForeignKey("organizations.id"), nullable=True, index=True
     )
     session_id: Mapped[str] = mapped_column(String(255), unique=True, nullable=False, index=True)
+    contact_email: Mapped[str | None] = mapped_column(String(254))
+    contact_phone: Mapped[str | None] = mapped_column(String(16))
+    contact_permission: Mapped[bool | None]
+    contact_step: Mapped[str | None] = mapped_column(String(16))
+    contact_retries: Mapped[int] = mapped_column(server_default="0")
     lead_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     company_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry: Mapped[str | None] = mapped_column(String(255), nullable=True)

@@ -357,11 +357,6 @@ async def run_agent(
     # Fix: delete the checkpoint for this thread BEFORE every call.  The graph starts
     # fresh from our Postgres-reconstituted turn_input, and within ainvoke the
     # MemorySaver still provides consistency across nodes in the same turn.
-    tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
-    graph = get_graph(tenant_id, api_key=tenant_api_key)
-    if graph.checkpointer is not None:
-        await graph.checkpointer.adelete_thread(thread_key)
-
     tenant_id_str = str(tenant_id) if tenant_id else None
     turn_input = get_initial_state(session_id, channel, tenant_id=tenant_id_str)
     turn_input["messages"] = [{"role": "user", "content": message}]
@@ -396,6 +391,16 @@ async def run_agent(
     )
     if not turn_input["booking_confirmed"]:
         turn_input["meeting_time"] = None
+    from app.agent.nodes.info_collection import contact_turn
+
+    response = contact_turn(turn_input, message)
+    if response is not None:
+        return response
+    tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
+    graph = get_graph(tenant_id, api_key=tenant_api_key)
+    if graph.checkpointer is not None:
+        await graph.checkpointer.adelete_thread(thread_key)
+
     now = datetime.now(timezone.utc).isoformat()
     turn_input["conversation_history"] = (turn_input.get("conversation_history") or []) + [
         {"role": "user", "content": message, "timestamp": now}

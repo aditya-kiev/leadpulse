@@ -53,11 +53,13 @@ def create_end_conversation_node(model: ChatGoogleGenerativeAI):
                 "problem_statement",
                 "qualification_score",
                 "lead_status",
+                "meeting_status",
                 "meeting_time",
                 "booking_confirmed",
                 "human_escalated",
             ]
         }
+        lead_data.update(consented_contact(state))
         await update_crm(state["session_id"], lead_data, tenant_id=tenant_id)
         logger.info("NODE end_conversation: CRM updated")
 
@@ -102,3 +104,20 @@ def create_end_conversation_node(model: ChatGoogleGenerativeAI):
         }
 
     return end_conversation_node
+
+
+def consented_contact(state):
+    if state.get("contact_permission") is not True:
+        return {}
+    return {k: state.get(k) for k in ("contact_email", "contact_phone", "contact_permission")}
+
+
+async def sync_callback(tenant_id, session_id, state):
+    data = {
+        k: state.get(k) for k in ("lead_name", "lead_status", "meeting_status", "human_escalated")
+    }
+    data.update(consented_contact(state))
+    try:
+        await update_crm(session_id, data, tenant_id=tenant_id)
+    except Exception:
+        logger.warning("CRM sync failed after durable callback tenant=%s", tenant_id)
