@@ -104,6 +104,10 @@ def create_qualification_node(model: ChatGoogleGenerativeAI):
         safe_text(response.content)
 
         return {
+            "score_breakdown": {
+                "score": score_result.score,
+                "factors": score_result.reasoning.split("; "),
+            },
             "qualification_score": score_result.score,
             "lead_status": score_result.status.value,
             "messages": [AIMessage(content=response.content)],

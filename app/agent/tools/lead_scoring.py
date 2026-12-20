@@ -58,6 +58,9 @@ def _score_timeline(timeline: str | None) -> tuple[float, str]:
         return 0.0, "Timeline unknown"
     tl = timeline.lower().strip()
 
+    if re.search(r"\b(?:not\s+(?:right\s+)?now|no rush|later)\b", tl):
+        return 0.0, "No urgency"
+
     # 1. High-urgency keywords
     for pattern, weight in _URGENCY_KW_PATTERNS:
         m = pattern.search(tl)

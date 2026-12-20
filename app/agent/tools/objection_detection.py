@@ -243,3 +243,17 @@ async def detect_objection(
         evidence=text,
         source="llm",
     )
+
+
+def repeated_frustration(state, message):
+    import re
+
+    negative = re.search(
+        r"\b(unhappy|annoy\w*|too expensive|too high|awful|terrible|terribly|hate|useless|tired|complaint|too many|waste|bad service)\b",
+        message,
+        re.I,
+    )
+    state["negative_turns"] = (state.get("negative_turns") or 0) + 1 if negative else 0
+    if negative and not state.get("lead_status"):
+        state.update(objection_type=None, current_node="info_collection")
+    return state["negative_turns"] >= 2

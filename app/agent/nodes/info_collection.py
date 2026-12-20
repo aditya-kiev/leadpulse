@@ -178,11 +178,22 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
                 val = updates.get(label) or updates.get(state_field)
                 if val is not None:
                     if state_field == "budget":
-                        val = parse_budget(val)
+                        val, original = normalize_budget(val, user_message, vertical)
+                        if val is not None:
+                            updates_dict["budget_original"] = original
                     updates_dict[state_field] = val
 
         new_merged = {**merged, **updates_dict}
         new_missing = _compute_missing(new_merged, lead_type)
+        if (
+            vertical == "insurance"
+            and new_missing
+            and (
+                new_missing[0] == "budget"
+                or ("budget" in new_missing and re.search(r"budget|premium", reply, re.I))
+            )
+        ):
+            reply = "What monthly premium would you be comfortable with?"
 
         logger.info(
             "NODE info_collection EXIT: updates_keys=%s missing=%s reply=%s",
@@ -299,3 +310,27 @@ def contact_turn(state, message):
             return contact_reply(state, "Please use the contact page on our website instead.")
     state["contact_step"] = "email"
     return contact_reply(state, "What email address should the team use? You can also say no.")
+
+
+_AMOUNT = re.compile(
+    r"(?<!\w)\$?\s*\d[\d,]*(?:\.\d+)?(?:\s*[km]\b)?(?:\s*(?:per\s+year|annual(?:ly)?|yearly|monthly|/\s*(?:yr|year|month|mo)))?",
+    re.I,
+)
+_YEAR = re.compile(r"per\s+year|annual(?:ly)?|yearly|/\s*(?:yr|year)", re.I)
+
+
+def normalize_budget(raw, message, vertical):
+    amounts = list(_AMOUNT.finditer(message))
+    original = str(raw)
+    amount = parse_budget(raw)
+    for match in amounts:
+        token = match.group().strip().rstrip(",")
+        candidate = parse_budget(_YEAR.sub("", token).strip())
+        if candidate is not None and (
+            amount == candidate or _YEAR.search(token) or len(amounts) == 1 and amount is None
+        ):
+            amount, original = candidate, token
+            break
+    if vertical == "insurance" and amount is not None and _YEAR.search(message or original):
+        amount = round(amount / 12, 2)
+    return amount, original[:100]

@@ -395,9 +395,19 @@ async def run_agent(
 
     from app.agent.nodes.human_handoff import route_request
 
-    response = route_request(turn_input, message) or contact_turn(turn_input, message)
+    from app.agent.nodes.faq import safety_turn, validate_replies
+
+    start = len(turn_input.get("conversation_history") or [])
+    from app.agent.nodes.info_collection import _CONTACT_EMAIL
+
+    routing_text = _CONTACT_EMAIL.sub("", message)
+    response = (
+        safety_turn(turn_input, routing_text)
+        or route_request(turn_input, routing_text)
+        or contact_turn(turn_input, message)
+    )
     if response is not None:
-        return response
+        return validate_replies(response, start)
     tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
     graph = get_graph(tenant_id, api_key=tenant_api_key)
     if graph.checkpointer is not None:
@@ -408,7 +418,7 @@ async def run_agent(
         {"role": "user", "content": message, "timestamp": now}
     ]
 
-    result = await graph.ainvoke(turn_input, config)
+    result = validate_replies(await graph.ainvoke(turn_input, config), start)
     result["tenant_id"] = tenant_id_str
     gemini_calls = gemini_call_counter.get()
     usage = get_last_usage()
