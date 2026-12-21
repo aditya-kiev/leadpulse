@@ -9,7 +9,6 @@ from pydantic import BaseModel
 from app.api.deps import get_current_user
 from app.database.session import async_session_factory
 from app.database.crud import get_daily_summaries, get_organization_by_id
-from app.models.schemas import ConversationHistoryOut
 from app.services.analytics import compute_org_metrics
 from app.services.branding import get_branding, apply_branding_to_html
 
@@ -113,6 +112,7 @@ async def analytics_dashboard(request: Request):
     global _DASHBOARD_HTML
     if _DASHBOARD_HTML is None:
         import os
+
         html_path = os.path.join(os.path.dirname(__file__), "dashboard.html")
         _DASHBOARD_HTML = open(html_path, encoding="utf-8").read()
 

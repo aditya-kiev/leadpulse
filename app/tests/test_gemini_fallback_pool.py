@@ -12,7 +12,6 @@ its own private rate-limit bucket multiplied a single quota N ways. Now:
   which must keep passing unchanged).
 """
 
-import asyncio
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
@@ -64,9 +63,11 @@ async def test_two_fallback_tenants_pool_into_one_shared_budget(fake_redis):
     """Two tenants BOTH on the platform fallback key share one budget: when A
     exhausts it, B is throttled too. This is CORRECT behavior — they share
     one real Google quota."""
-    with patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 2), \
-         patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 2),
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         # Tenant A (on fallback) burns the SHARED budget...
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
@@ -81,9 +82,11 @@ async def test_two_fallback_tenants_pool_into_one_shared_budget(fake_redis):
 async def test_own_key_tenant_is_isolated_from_exhausted_fallback_pool(fake_redis):
     """A tenant with their OWN key draws from their private bucket even when
     the platform-fallback pool is completely exhausted."""
-    with patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 1), \
-         patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 1),
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         # Fallback pool exhausted.
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
         with pytest.raises(_WouldBlock):
@@ -99,9 +102,11 @@ async def test_own_key_tenant_is_isolated_from_exhausted_fallback_pool(fake_redi
 @pytest.mark.asyncio
 async def test_fallback_pool_uses_its_own_setting_not_gemini_rpm_limit(fake_redis):
     """The pooled bucket is sized by gemini_platform_fallback_rpm_limit."""
-    with patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 3), \
-         patch("app.config.settings.settings.gemini_rpm_limit", 1), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 3),
+        patch("app.config.settings.settings.gemini_rpm_limit", 1),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         # If the pool wrongly used gemini_rpm_limit=1 this second call would sleep.
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
         await gemini_mod._acquire_rate_limit(TENANT_B, using_platform_key=True)
@@ -113,10 +118,12 @@ async def test_fallback_pool_uses_its_own_setting_not_gemini_rpm_limit(fake_redi
 @pytest.mark.asyncio
 async def test_inmem_fallback_pools_fallback_tenants_too():
     """Redis down: the in-memory deque must pool fallback-key tenants as well."""
-    with patch("app.services.redis.get_redis", return_value=None), \
-         patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 2), \
-         patch("app.config.settings.settings.gemini_rpm_limit", 2), \
-         patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel):
+    with (
+        patch("app.services.redis.get_redis", return_value=None),
+        patch("app.config.settings.settings.gemini_platform_fallback_rpm_limit", 2),
+        patch("app.config.settings.settings.gemini_rpm_limit", 2),
+        patch("app.agent.gemini.asyncio.sleep", new=_sleep_sentinel),
+    ):
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
         await gemini_mod._acquire_rate_limit(TENANT_A, using_platform_key=True)
         with pytest.raises(_WouldBlock):
@@ -142,9 +149,11 @@ async def test_build_graph_stamps_using_platform_key_correctly():
         recorded.append(kwargs)
         return model
 
-    with patch.object(graph_mod, "ChatGoogleGenerativeAI", lambda **kw: object()), \
-         patch.object(graph_mod, "RetryingGeminiModel", side_effect=fake_retry_model), \
-         patch("app.config.settings.settings.gemini_api_key", platform_key):
+    with (
+        patch.object(graph_mod, "ChatGoogleGenerativeAI", lambda **kw: object()),
+        patch.object(graph_mod, "RetryingGeminiModel", side_effect=fake_retry_model),
+        patch("app.config.settings.settings.gemini_api_key", platform_key),
+    ):
         # Tenant whose resolved key IS the platform key → pooled.
         graph_mod.build_graph(api_key=platform_key, tenant_id=UUID(int=1))
         # Explicitly-passed platform key with no tenant → platform singleton.

@@ -129,9 +129,7 @@ async def test_register_trips_after_limit(pg_session_factory, client):
         with ExitStack() as stack:
             _enter_all(stack, _auth_patches(pg_session_factory))
             stack.enter_context(patch("app.config.settings.settings.register_rpm_limit", 5))
-            payload = {
-                "email": data["email"], "password": "x-pass-123", "display_name": "Dup"
-            }
+            payload = {"email": data["email"], "password": "x-pass-123", "display_name": "Dup"}
             for i in range(5):
                 r = await client.post("/auth/register", json=payload)
                 assert r.status_code == 409, f"attempt {i}: {r.text}"
@@ -149,9 +147,7 @@ async def test_register_resumes_after_window(pg_session_factory, client, fake_re
         with ExitStack() as stack:
             _enter_all(stack, _auth_patches(pg_session_factory))
             stack.enter_context(patch("app.config.settings.settings.register_rpm_limit", 1))
-            payload = {
-                "email": data["email"], "password": "x-pass-123", "display_name": "Dup"
-            }
+            payload = {"email": data["email"], "password": "x-pass-123", "display_name": "Dup"}
             assert (await client.post("/auth/register", json=payload)).status_code == 409
             assert (await client.post("/auth/register", json=payload)).status_code == 429
 
@@ -171,9 +167,7 @@ async def test_register_redis_down_uses_inmem_fallback(pg_session_factory, clien
             _enter_all(stack, _auth_patches(pg_session_factory))
             stack.enter_context(patch("app.config.settings.settings.register_rpm_limit", 3))
             stack.enter_context(patch("app.services.redis.get_redis", return_value=None))
-            payload = {
-                "email": data["email"], "password": "x-pass-123", "display_name": "Dup"
-            }
+            payload = {"email": data["email"], "password": "x-pass-123", "display_name": "Dup"}
             for _ in range(3):
                 assert (await client.post("/auth/register", json=payload)).status_code == 409
             r = await client.post("/auth/register", json=payload)
@@ -192,17 +186,23 @@ async def test_reset_password_token_guessing_is_capped(pg_session_factory, clien
     IP, not unlimited attempts against single-use tokens."""
     with ExitStack() as stack:
         _enter_all(stack, _auth_patches(pg_session_factory))
-        stack.enter_context(
-            patch("app.config.settings.settings.reset_password_rpm_limit", 10)
-        )
+        stack.enter_context(patch("app.config.settings.settings.reset_password_rpm_limit", 10))
         for i in range(10):
-            r = await client.post("/auth/reset-password", json={
-                "token": f"guessed-token-{i}", "new_password": "new-pass-123",
-            })
+            r = await client.post(
+                "/auth/reset-password",
+                json={
+                    "token": f"guessed-token-{i}",
+                    "new_password": "new-pass-123",
+                },
+            )
             assert r.status_code == 400, f"attempt {i}: {r.text}"
-        r = await client.post("/auth/reset-password", json={
-            "token": "guessed-token-11", "new_password": "new-pass-123",
-        })
+        r = await client.post(
+            "/auth/reset-password",
+            json={
+                "token": "guessed-token-11",
+                "new_password": "new-pass-123",
+            },
+        )
         assert r.status_code == 429, r.text
         assert "Retry-After" in r.headers
 
@@ -211,9 +211,7 @@ async def test_reset_password_token_guessing_is_capped(pg_session_factory, clien
 async def test_reset_password_resumes_after_window(pg_session_factory, client, fake_redis):
     with ExitStack() as stack:
         _enter_all(stack, _auth_patches(pg_session_factory))
-        stack.enter_context(
-            patch("app.config.settings.settings.reset_password_rpm_limit", 1)
-        )
+        stack.enter_context(patch("app.config.settings.settings.reset_password_rpm_limit", 1))
         payload = {"token": "bad-token", "new_password": "new-pass-123"}
         assert (await client.post("/auth/reset-password", json=payload)).status_code == 400
         assert (await client.post("/auth/reset-password", json=payload)).status_code == 429
@@ -227,9 +225,7 @@ async def test_reset_password_resumes_after_window(pg_session_factory, client, f
 async def test_reset_password_redis_down_uses_inmem_fallback(pg_session_factory, client):
     with ExitStack() as stack:
         _enter_all(stack, _auth_patches(pg_session_factory))
-        stack.enter_context(
-            patch("app.config.settings.settings.reset_password_rpm_limit", 2)
-        )
+        stack.enter_context(patch("app.config.settings.settings.reset_password_rpm_limit", 2))
         stack.enter_context(patch("app.services.redis.get_redis", return_value=None))
         payload = {"token": "bad-token", "new_password": "new-pass-123"}
         for _ in range(2):
@@ -280,10 +276,16 @@ async def test_refresh_different_users_have_separate_buckets(pg_session_factory,
 
             tok_a = create_refresh_token(data_a["user_id"])
             tok_b = create_refresh_token(data_b["user_id"])
-            assert (await client.post("/auth/refresh", json={"refresh_token": tok_a})).status_code == 200
-            assert (await client.post("/auth/refresh", json={"refresh_token": tok_a})).status_code == 429
+            assert (
+                await client.post("/auth/refresh", json={"refresh_token": tok_a})
+            ).status_code == 200
+            assert (
+                await client.post("/auth/refresh", json={"refresh_token": tok_a})
+            ).status_code == 429
             # Different subject → untouched bucket.
-            assert (await client.post("/auth/refresh", json={"refresh_token": tok_b})).status_code == 200
+            assert (
+                await client.post("/auth/refresh", json={"refresh_token": tok_b})
+            ).status_code == 200
     finally:
         await _cleanup_user(pg_session_factory, data_a["user_id"])
         await _cleanup_user(pg_session_factory, data_b["user_id"])
@@ -332,8 +334,10 @@ async def test_refresh_resumes_after_window(pg_session_factory, client, fake_red
 async def test_demo_token_minting_is_capped(client):
     """Public unauthenticated endpoint: real demo usage works, but unlimited
     token minting is stopped."""
-    with patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"), \
-         patch("app.config.settings.settings.demo_token_mint_rpm_limit", 3):
+    with (
+        patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"),
+        patch("app.config.settings.settings.demo_token_mint_rpm_limit", 3),
+    ):
         for i in range(3):
             r = await client.post("/demo/token")
             assert r.status_code == 200, f"attempt {i}: {r.text}"
@@ -344,8 +348,10 @@ async def test_demo_token_minting_is_capped(client):
 
 @pytest.mark.asyncio
 async def test_demo_token_resumes_after_window(client, fake_redis):
-    with patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"), \
-         patch("app.config.settings.settings.demo_token_mint_rpm_limit", 1):
+    with (
+        patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"),
+        patch("app.config.settings.settings.demo_token_mint_rpm_limit", 1),
+    ):
         assert (await client.post("/demo/token")).status_code == 200
         assert (await client.post("/demo/token")).status_code == 429
 
@@ -356,9 +362,11 @@ async def test_demo_token_resumes_after_window(client, fake_redis):
 
 @pytest.mark.asyncio
 async def test_demo_token_redis_down_uses_inmem_fallback(client):
-    with patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"), \
-         patch("app.config.settings.settings.demo_token_mint_rpm_limit", 2), \
-         patch("app.services.redis.get_redis", return_value=None):
+    with (
+        patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"),
+        patch("app.config.settings.settings.demo_token_mint_rpm_limit", 2),
+        patch("app.services.redis.get_redis", return_value=None),
+    ):
         for i in range(2):
             assert (await client.post("/demo/token")).status_code == 200
         r = await client.post("/demo/token")
@@ -383,3 +391,10 @@ async def test_billing_webhook_is_never_rate_limited(client):
                 headers={"Stripe-Signature": "t=1,v1=abc"},
             )
             assert r.status_code != 429, r.text
+
+
+@pytest.fixture(autouse=True)
+def enable_registration_for_signup_contract(monkeypatch):
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "allow_public_registration", True)

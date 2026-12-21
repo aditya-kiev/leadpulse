@@ -20,9 +20,7 @@ _rollup_task: asyncio.Task | None = None
 def seconds_until_next_utc_midnight(now: datetime | None = None) -> float:
     """Seconds from ``now`` until the next 00:00 UTC."""
     now = now or datetime.now(timezone.utc)
-    next_midnight = (now + timedelta(days=1)).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    next_midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return max(0.0, (next_midnight - now).total_seconds())
 
 
@@ -36,6 +34,18 @@ async def _rollup_loop() -> None:
             raise
         except Exception:
             logger.exception("daily rollup run failed")
+        try:
+            from app.services.notifications import remind_pending
+
+            await remind_pending()
+        except Exception:
+            logger.warning("callback reminder sweep failed")
+        try:
+            from app.api.privacy import purge_expired
+
+            await purge_expired()
+        except Exception:
+            logger.warning("Retention sweep failed")
         await asyncio.sleep(seconds_until_next_utc_midnight())
 
 

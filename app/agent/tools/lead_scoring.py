@@ -19,8 +19,8 @@ _BUDGET_BANDS: dict[str, list[tuple[float, float]]] = {
         (0, 0.05),
     ],
     "insurance": [
-        (150, 0.30),    # $150+/mo
-        (75, 0.20),     # $75+/mo
+        (150, 0.30),  # $150+/mo
+        (75, 0.20),  # $75+/mo
         (0, 0.05),
     ],
 }
@@ -57,6 +57,9 @@ def _score_timeline(timeline: str | None) -> tuple[float, str]:
     if not timeline:
         return 0.0, "Timeline unknown"
     tl = timeline.lower().strip()
+
+    if re.search(r"\b(?:not\s+(?:right\s+)?now|no rush|later)\b", tl):
+        return 0.0, "No urgency"
 
     # 1. High-urgency keywords
     for pattern, weight in _URGENCY_KW_PATTERNS:
@@ -110,8 +113,14 @@ def _score_problem(problem_statement: str | None) -> tuple[float, str]:
 
 
 def _score_intent(intent: str) -> tuple[float, str]:
-    scores = {"purchase": 0.15, "sell": 0.15, "information": 0.05,
-              "support": 0.02, "partnership": 0.08, "unknown": 0.02}
+    scores = {
+        "purchase": 0.15,
+        "sell": 0.15,
+        "information": 0.05,
+        "support": 0.02,
+        "partnership": 0.08,
+        "unknown": 0.02,
+    }
     weight = scores.get(intent, 0.02)
     return weight, f"Intent: {intent}"
 
@@ -138,12 +147,25 @@ def compute_lead_score(data: LeadScoreIn) -> LeadScoreOut:
     if data.industry and v == "generic" and not is_individual:
         ind = data.industry.lower()
         _ICP_INDUSTRIES = {
-            "real estate", "realty", "brokerage", "real estate brokerage",
-            "insurance", "insurance agency", "independent insurance",
+            "real estate",
+            "realty",
+            "brokerage",
+            "real estate brokerage",
+            "insurance",
+            "insurance agency",
+            "independent insurance",
         }
         _SECONDARY_INDUSTRIES = {
-            "technology", "saas", "software", "fintech", "healthtech",
-            "healthcare", "manufacturing", "logistics", "ecommerce", "retail",
+            "technology",
+            "saas",
+            "software",
+            "fintech",
+            "healthtech",
+            "healthcare",
+            "manufacturing",
+            "logistics",
+            "ecommerce",
+            "retail",
         }
         if ind in _ICP_INDUSTRIES:
             score += 0.20
@@ -168,7 +190,7 @@ def compute_lead_score(data: LeadScoreIn) -> LeadScoreOut:
     reasons.append(pr)
 
     # Intent
-    iw, ir = _score_intent(data.intent.value if hasattr(data.intent, 'value') else str(data.intent))
+    iw, ir = _score_intent(data.intent.value if hasattr(data.intent, "value") else str(data.intent))
     score += iw
     reasons.append(ir)
 

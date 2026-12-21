@@ -1,15 +1,138 @@
+from typing import Protocol
+from datetime import datetime, timezone
 import asyncio
 import logging
 import time
 from collections import deque
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from app.config.settings import settings
 
 logger = logging.getLogger(__name__)
+
+
+class Provider(Protocol):
+    async def generate(self, messages): ...
+    async def generate_structured(self, messages, schema): ...
+
+
+class DailyLimit(Exception):
+    pass
+
+
+@dataclass
+class Turn:
+    tenant: UUID | None
+    messages: int
+    calls: int
+    totals: dict
+
+
+_turn: ContextVar[Turn | None] = ContextVar("turn", default=None)
+
+
+async def begin_turn(tenant):
+    turn = Turn(
+        tenant,
+        settings.daily_message_cap,
+        settings.daily_llm_call_cap,
+        {"calls": 0, "prompt_token_count": 0, "candidates_token_count": 0, "total_token_count": 0},
+    )
+    if tenant:
+        from app.database.session import async_session_factory
+        from app.database.models import Organization
+        from sqlalchemy import select
+
+        try:
+            async with async_session_factory() as db:
+                row = (
+                    await db.execute(
+                        select(
+                            Organization.daily_message_cap, Organization.daily_llm_call_cap
+                        ).where(Organization.id == tenant)
+                    )
+                ).first()
+                if row:
+                    if row[0] is not None:
+                        turn.messages = row[0]
+                    if row[1] is not None:
+                        turn.calls = row[1]
+        except Exception:
+            if settings.environment == "production":
+                raise DailyLimit() from None
+            logger.warning("Daily overrides unavailable")
+    _turn.set(turn)
+    _last_usage.set(turn.totals)
+    await reserve(turn, "messages", False)
+    return turn
+
+
+_RESERVE = """
+for i,key in ipairs(KEYS) do
+    if tonumber(redis.call("GET",key) or "0") >= tonumber(ARGV[i]) then return 0 end
+end
+for _,key in ipairs(KEYS) do
+    redis.call("INCR",key)
+    redis.call("EXPIRE",key,172800)
+end
+return 1
+"""
+
+
+async def reserve(turn, kind, platform):
+    from app.services.redis import get_redis
+
+    day = datetime.now(timezone.utc).date().isoformat()
+    keys = [f"usage:{day}:{turn.tenant}:{kind}"]
+    limits = [turn.messages if kind == "messages" else turn.calls]
+    if platform:
+        keys.append(f"usage:{day}:platform:calls")
+        limits.append(settings.platform_daily_llm_call_cap)
+    try:
+        redis = await get_redis()
+        if redis is None:
+            raise RuntimeError()
+        if await redis.eval(_RESERVE, len(keys), *keys, *limits):
+            return
+    except Exception:
+        if settings.environment != "production":
+            logger.warning("Development quota storage unavailable")
+            return
+        raise DailyLimit() from None
+    if turn.tenant:
+        try:
+            from app.services.notifications import get_org_admin_email
+            from app.agent.tools.email import send_email
+
+            key = f"usage-notice:{day}:{turn.tenant}"
+            if await redis.set(key, "1", ex=172800, nx=True):
+                email = await get_org_admin_email(turn.tenant)
+                if email:
+                    await send_email(
+                        email,
+                        "Daily chat limit reached",
+                        "The callback form remains available.",
+                        idempotency_key=key,
+                    )
+        except Exception:
+            logger.warning("Daily quota notice failed")
+    raise DailyLimit()
+
+
+def add_usage(totals, usage):
+    prompt = usage.get("prompt_token_count") or usage.get("input_tokens") or 0
+    # LangChain output_tokens includes reasoning. Native candidates exclude thoughts.
+    output = (usage.get("candidates_token_count") or 0) + (usage.get("thoughts_token_count") or 0)
+    output = max(output, usage.get("output_tokens") or 0)
+    totals["prompt_token_count"] += prompt
+    totals["candidates_token_count"] += output
+    totals["total_token_count"] += max(
+        prompt + output, usage.get("total_token_count") or usage.get("total_tokens") or 0
+    )
+
 
 # Per-turn Gemini call counter (reset per run_agent invocation)
 gemini_call_counter: ContextVar[int] = ContextVar("gemini_call_counter", default=0)
@@ -83,6 +206,7 @@ async def _acquire_rate_limit(
     limiter = _redis_limiters.get(scope)
     if limiter is None and settings.redis_url:
         from app.services.redis import RedisSlidingWindowRateLimiter
+
         limiter = RedisSlidingWindowRateLimiter(key_prefix=scope)
         _redis_limiters[scope] = limiter
 
@@ -232,16 +356,15 @@ def _extract_usage(response: Any) -> dict:
     return usage
 
 
-_GEMINI_COST_PER_1K_INPUT = 0.000075
-_GEMINI_COST_PER_1K_OUTPUT = 0.00030
-
-
 def estimate_gemini_cost(prompt_tokens: int, completion_tokens: int) -> float:
-    return (prompt_tokens / 1000) * _GEMINI_COST_PER_1K_INPUT + (completion_tokens / 1000) * _GEMINI_COST_PER_1K_OUTPUT
+    return (
+        prompt_tokens * settings.gemini_input_per_million
+        + completion_tokens * settings.gemini_output_per_million
+    ) / 1_000_000
 
 
 @dataclass
-class RetryingGeminiModel:
+class GeminiProvider:
     """Thin proxy that retries transient Gemini rate-limit failures."""
 
     model: Any
@@ -254,6 +377,15 @@ class RetryingGeminiModel:
     def __getattr__(self, name: str) -> Any:
         return getattr(self.model, name)
 
+    async def generate(self, messages):
+        return await self.ainvoke(messages)
+
+    async def generate_structured(self, messages, schema):
+        from dataclasses import replace
+
+        structured = self.model.with_structured_output(schema, include_raw=True)
+        return (await replace(self, model=structured).ainvoke(messages))["parsed"]
+
     async def ainvoke(self, *args: Any, **kwargs: Any) -> Any:
         counter = gemini_call_counter
         counter.set(counter.get() + 1)
@@ -262,14 +394,21 @@ class RetryingGeminiModel:
         attempts = self.max_retries + 1
 
         for attempt in range(1, attempts + 1):
-            await _acquire_rate_limit(
-                self.tenant_id, using_platform_key=self.using_platform_key
-            )
+            await _acquire_rate_limit(self.tenant_id, using_platform_key=self.using_platform_key)
 
+            turn = _turn.get()
+            if turn:
+                await reserve(turn, "calls", self.using_platform_key)
+                turn.totals["calls"] += 1
             try:
                 response = await self.model.ainvoke(*args, **kwargs)
-                usage = _extract_usage(response)
-                _last_usage.set(usage)
+                usage = _extract_usage(
+                    response.get("raw") if isinstance(response, dict) else response
+                )
+                if turn:
+                    add_usage(turn.totals, usage)
+                else:
+                    _last_usage.set(usage)
                 return response
             except Exception as exc:
                 if not _is_rate_limited_gemini_error(exc):
@@ -283,11 +422,13 @@ class RetryingGeminiModel:
 
                 if attempt >= attempts:
                     raise GeminiRateLimitError(
-                        "The AI service is temporarily rate limited. "
-                        "Please try again in a minute."
+                        "The AI service is temporarily rate limited. Please try again in a minute."
                     ) from exc
 
                 suggested = _get_retry_delay(exc)
                 sleep_for = suggested if suggested is not None else delay
                 await asyncio.sleep(sleep_for)
                 delay *= 2
+
+
+RetryingGeminiModel = GeminiProvider

@@ -2,7 +2,15 @@ import pytest
 
 from langgraph.graph import END
 
-from app.agent.graph import get_entry_point, route_after_greeting, route_after_info_collection, route_after_meeting, route_after_objection, route_after_qualification, route_next_action
+from app.agent.graph import (
+    get_entry_point,
+    route_after_greeting,
+    route_after_info_collection,
+    route_after_meeting,
+    route_after_objection,
+    route_after_qualification,
+    route_next_action,
+)
 from app.agent.state import get_initial_state
 
 
@@ -32,7 +40,9 @@ def test_parse_combined_response_defaults_to_individual_for_real_estate():
     intent, lead_type, _ = _parse_combined_response(
         "INTENT: purchase\nLEAD_TYPE: unclear\nREPLY: Hi!", vertical="real_estate"
     )
-    assert lead_type == "individual", f"unclear LEAD_TYPE should default to individual for real_estate, got {lead_type!r}"
+    assert lead_type == "individual", (
+        f"unclear LEAD_TYPE should default to individual for real_estate, got {lead_type!r}"
+    )
 
     # Explicit "company" still works
     intent, lead_type, _ = _parse_combined_response(
@@ -127,9 +137,7 @@ async def test_greeting_node_skips_for_returning_user():
     from app.agent.nodes.greeting import create_greeting_node
 
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(
-        side_effect=Exception("should not be called for returning user")
-    )
+    mock_model.ainvoke = AsyncMock(side_effect=Exception("should not be called for returning user"))
     node_fn = create_greeting_node(mock_model)
     result = await node_fn(state)
 
@@ -213,26 +221,40 @@ async def test_info_collection_does_not_loop_on_partial_data():
     mock_model.ainvoke = AsyncMock(return_value=mock_response)
 
     mock_graph = MagicMock()
-    mock_graph.ainvoke = AsyncMock(return_value={
-        "missing_fields": ["company_name", "budget", "timeline", "problem_statement", "industry"],
-        "conversation_history": [{"role": "assistant", "content": "What's your company name?"}],
-        "current_node": "info_collection",
-    })
+    mock_graph.ainvoke = AsyncMock(
+        return_value={
+            "missing_fields": [
+                "company_name",
+                "budget",
+                "timeline",
+                "problem_statement",
+                "industry",
+            ],
+            "conversation_history": [{"role": "assistant", "content": "What's your company name?"}],
+            "current_node": "info_collection",
+        }
+    )
     mock_graph.checkpointer = MagicMock()
     mock_graph.checkpointer.adelete_thread = AsyncMock()
 
-    with patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=mock_model), \
-         patch("app.agent.graph.get_entry_point", return_value="info_collection"), \
-         patch("app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None), \
-         patch("app.agent.graph.get_graph", return_value=mock_graph):
-
+    with (
+        patch("app.agent.graph.ChatGoogleGenerativeAI", return_value=mock_model),
+        patch("app.agent.graph.get_entry_point", return_value="info_collection"),
+        patch(
+            "app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None
+        ),
+        patch("app.agent.graph.get_graph", return_value=mock_graph),
+    ):
         from app.agent.graph import run_agent
+
         result = await run_agent("test-partial", "My name is Alice")
 
     # Must have exactly one assistant reply (follow-up question), not a loop
     history = result.get("conversation_history", [])
     assistant_msgs = [m for m in history if m.get("role") == "assistant"]
-    assert len(assistant_msgs) == 1, f"Expected 1 assistant reply, got {len(assistant_msgs)}: {history}"
+    assert len(assistant_msgs) == 1, (
+        f"Expected 1 assistant reply, got {len(assistant_msgs)}: {history}"
+    )
 
 
 async def test_cold_lead_gets_new_replies_on_every_turn():
@@ -249,12 +271,12 @@ async def test_cold_lead_gets_new_replies_on_every_turn():
     Fix: route cold leads to the 'end' node (end_conversation_node) which
     produces a fresh closing message every time it runs.
     """
-    from unittest.mock import AsyncMock, MagicMock, patch
+    from unittest.mock import patch
     from langgraph.graph import END, StateGraph
     from langgraph.checkpoint.memory import MemorySaver
 
     from app.agent.state import AgentState
-    from app.agent.graph import route_next_action, route_after_objection
+    from app.agent.graph import route_next_action
 
     # ---- minimal graph that routes through the real route_next_action ----
 
@@ -263,7 +285,7 @@ async def test_cold_lead_gets_new_replies_on_every_turn():
             "lead_status": "cold",
             "current_node": "end",
             "conversation_history": [
-                {"role": "assistant", "content": f"Thank you for your interest. At this time..."}
+                {"role": "assistant", "content": "Thank you for your interest. At this time..."}
             ],
         }
 
@@ -295,10 +317,11 @@ async def test_cold_lead_gets_new_replies_on_every_turn():
     async def _fake_load(session_id, tenant_id=None):
         return store.get(session_id)
 
-    with patch("app.agent.graph.get_graph", return_value=test_graph), \
-         patch("app.agent.graph.memory_service.save_state", _fake_save), \
-         patch("app.agent.graph.memory_service.load_state", _fake_load):
-
+    with (
+        patch("app.agent.graph.get_graph", return_value=test_graph),
+        patch("app.agent.graph.memory_service.save_state", _fake_save),
+        patch("app.agent.graph.memory_service.load_state", _fake_load),
+    ):
         from app.agent.graph import run_agent
 
         # Turn 1: qualification scores the lead as cold → end node runs
@@ -314,8 +337,7 @@ async def test_cold_lead_gets_new_replies_on_every_turn():
 
         # MUST have a NEW assistant entry — not the same one from turn 1
         assert len(hist2) > len(hist1), (
-            f"Turn 2: expected more assistant msgs than turn 1 "
-            f"({len(hist1)}), got {len(hist2)}"
+            f"Turn 2: expected more assistant msgs than turn 1 ({len(hist1)}), got {len(hist2)}"
         )
         assert hist2[-1]["content"] != hist1[-1]["content"], (
             "Turn 2: assistant message must differ from turn 1 (stale reply)"
@@ -326,8 +348,7 @@ async def test_cold_lead_gets_new_replies_on_every_turn():
         await _fake_save("cold-multi", r3)
         hist3 = [m for m in r3.get("conversation_history", []) if m.get("role") == "assistant"]
         assert len(hist3) > len(hist2), (
-            f"Turn 3: expected more assistant msgs than turn 2 "
-            f"({len(hist2)}), got {len(hist3)}"
+            f"Turn 3: expected more assistant msgs than turn 2 ({len(hist2)}), got {len(hist3)}"
         )
         assert hist3[-1]["content"] != hist2[-1]["content"], (
             "Turn 3: assistant message must differ from turn 2 (stale reply)"
@@ -344,7 +365,6 @@ async def test_individual_buyer_skips_company_name():
     """
     from unittest.mock import AsyncMock, MagicMock, patch
     from app.agent.graph import run_agent
-    from app.agent.state import get_initial_state
     from app.agent.nodes.qualification import _required_fields_for
     from app.agent.nodes.info_collection import _field_priority_for, _field_map_for
 
@@ -357,34 +377,40 @@ async def test_individual_buyer_skips_company_name():
     # --- Integration: info_collection with lead_type='individual' ---
     # Mock the greeting to skip (returning user) and inject lead_type
     mock_graph = MagicMock()
-    mock_graph.ainvoke = AsyncMock(return_value={
-        "lead_name": "Priya",
-        "lead_type": "individual",
-        "industry": "real estate",
-        "budget": 5000000.0,
-        "timeline": "3 months",
-        "problem_statement": "Looking for a 2BHK apartment",
-        "company_name": None,
-        "missing_fields": [],
-        "current_node": "qualification",
-        "next_action": "qualify",
-        "conversation_stage": "qualified",
-        "lead_status": "hot",
-        "qualification_score": 0.85,
-        "booking_confirmed": False,
-        "meeting_time": None,
-        "human_escalated": False,
-        "objection_type": None,
-        "conversation_history": [
-            {"role": "user", "content": "Hi, I'm looking for an apartment"},
-            {"role": "assistant", "content": "Great, what's your name?"},
-        ],
-    })
+    mock_graph.ainvoke = AsyncMock(
+        return_value={
+            "lead_name": "Priya",
+            "lead_type": "individual",
+            "industry": "real estate",
+            "budget": 5000000.0,
+            "timeline": "3 months",
+            "problem_statement": "Looking for a 2BHK apartment",
+            "company_name": None,
+            "missing_fields": [],
+            "current_node": "qualification",
+            "next_action": "qualify",
+            "conversation_stage": "qualified",
+            "lead_status": "hot",
+            "qualification_score": 0.85,
+            "booking_confirmed": False,
+            "meeting_time": None,
+            "human_escalated": False,
+            "objection_type": None,
+            "conversation_history": [
+                {"role": "user", "content": "Hi, I'm looking for an apartment"},
+                {"role": "assistant", "content": "Great, what's your name?"},
+            ],
+        }
+    )
     mock_graph.checkpointer = MagicMock()
     mock_graph.checkpointer.adelete_thread = AsyncMock()
 
-    with patch("app.agent.graph.get_graph", return_value=mock_graph), \
-         patch("app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None):
+    with (
+        patch("app.agent.graph.get_graph", return_value=mock_graph),
+        patch(
+            "app.agent.graph.memory_service.load_state", new_callable=AsyncMock, return_value=None
+        ),
+    ):
         result = await run_agent("individual-test", "Hi, I'm looking for an apartment")
 
     # The individual lead must reach qualification with company_name=None
@@ -392,8 +418,7 @@ async def test_individual_buyer_skips_company_name():
     assert result.get("lead_type") == "individual"
     missing = result.get("missing_fields", [])
     assert "company_name" not in missing, (
-        f"Individual lead should not be asked for company_name, "
-        f"got missing_fields={missing}"
+        f"Individual lead should not be asked for company_name, got missing_fields={missing}"
     )
 
 
@@ -413,8 +438,10 @@ async def test_meeting_booking_does_not_self_confirm_from_earlier_ai_message():
         "lead_status": "hot",
         "messages": [
             HumanMessage(content="Hi, my name is Sarah, budget is 650k, moving in 3 months."),
-            AIMessage(content="Score: 0.85. Status: hot. Reasoning: strong fit. "
-                               "Recommended next action: schedule a viewing this week."),
+            AIMessage(
+                content="Score: 0.85. Status: hot. Reasoning: strong fit. "
+                "Recommended next action: schedule a viewing this week."
+            ),
             HumanMessage(content="What times do you have available?"),
         ],
         "conversation_history": [],
@@ -424,9 +451,11 @@ async def test_meeting_booking_does_not_self_confirm_from_earlier_ai_message():
     }
 
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(return_value=MagicMock(
-        content="I have slots on Tuesday at 10am, Wednesday at 2pm, or Friday at 11am. Which works best for you?",
-    ))
+    mock_model.ainvoke = AsyncMock(
+        return_value=MagicMock(
+            content="I have slots on Tuesday at 10am, Wednesday at 2pm, or Friday at 11am. Which works best for you?",
+        )
+    )
 
     node = create_meeting_booking_node(mock_model)
     result = await node(state)
@@ -466,10 +495,12 @@ async def test_meeting_booking_first_entry_no_fallback_on_stray_keyword():
     }
 
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(return_value=MagicMock(
-        content="I'd be happy to walk you through the scheduling process. "
-                "We offer 30-minute introductory calls. What time works best?",
-    ))
+    mock_model.ainvoke = AsyncMock(
+        return_value=MagicMock(
+            content="I'd be happy to walk you through the scheduling process. "
+            "We offer 30-minute introductory calls. What time works best?",
+        )
+    )
 
     node = create_meeting_booking_node(mock_model)
     result = await node(state)
@@ -479,16 +510,13 @@ async def test_meeting_booking_first_entry_no_fallback_on_stray_keyword():
         f"got booking_confirmed={result.get('booking_confirmed')!r}"
     )
     assert result.get("meeting_time") is None, (
-        f"First entry: meeting_time must be None, "
-        f"got {result.get('meeting_time')!r}"
+        f"First entry: meeting_time must be None, got {result.get('meeting_time')!r}"
     )
 
 
 @pytest.mark.asyncio
-async def test_meeting_booking_reentry_confirms_with_generic_keyword():
-    """When current_node WAS already 'meeting_booking' (slots proposed on a
-    prior turn), a generic affirmative reply without an exact slot label
-    should fall back to slots[0] and confirm the booking."""
+async def test_meeting_booking_reentry_requires_provider_evidence():
+    """A generic acknowledgment is not an external reservation."""
     from unittest.mock import AsyncMock, MagicMock, patch
     from langchain_core.messages import HumanMessage
     from app.agent.nodes.meeting_booking import create_meeting_booking_node
@@ -510,13 +538,16 @@ async def test_meeting_booking_reentry_confirms_with_generic_keyword():
     }
 
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(return_value=MagicMock(
-        content="Perfect! I've booked you for Tuesday at 10am. You'll receive "
-                "a calendar invite shortly.",
-    ))
+    mock_model.ainvoke = AsyncMock(
+        return_value=MagicMock(
+            content="Perfect! I've booked you for Tuesday at 10am. You'll receive "
+            "a calendar invite shortly.",
+        )
+    )
 
-    with patch("app.agent.nodes.meeting_booking.get_available_slots",
-               new_callable=AsyncMock) as mock_slots:
+    with patch(
+        "app.agent.nodes.meeting_booking.get_available_slots", new_callable=AsyncMock
+    ) as mock_slots:
         mock_slots.return_value = [
             {"label": "Tuesday, Jul 21 at 10:00 AM", "datetime": "2026-07-21T10:00:00"},
             {"label": "Wednesday, Jul 22 at 2:00 PM", "datetime": "2026-07-22T14:00:00"},
@@ -526,14 +557,9 @@ async def test_meeting_booking_reentry_confirms_with_generic_keyword():
         node = create_meeting_booking_node(mock_model)
         result = await node(state)
 
-    assert result.get("booking_confirmed") is True, (
-        f"Re-entry with generic 'sure, that works' must confirm, "
-        f"got booking_confirmed={result.get('booking_confirmed')!r}"
-    )
-    assert result.get("meeting_time") == "2026-07-21T10:00:00", (
-        f"meeting_time should default to first slot, "
-        f"got {result.get('meeting_time')!r}"
-    )
+    assert result["booking_confirmed"] is False
+    assert result["meeting_time"] is None
+    assert result["meeting_status"] == "requested"
 
 
 @pytest.mark.asyncio
@@ -550,7 +576,9 @@ async def test_meeting_booking_reentry_question_blocks_confirmation():
         "company_name": None,
         "lead_status": "hot",
         "messages": [
-            HumanMessage(content="Sure, but can you also tell me if you handle new construction homes?"),
+            HumanMessage(
+                content="Sure, but can you also tell me if you handle new construction homes?"
+            ),
         ],
         "conversation_history": [
             {"role": "assistant", "content": "I have Tuesday 10am, Wednesday 2pm, or Friday 11am."},
@@ -562,13 +590,16 @@ async def test_meeting_booking_reentry_question_blocks_confirmation():
     }
 
     mock_model = MagicMock()
-    mock_model.ainvoke = AsyncMock(return_value=MagicMock(
-        content="Great question! Yes, we do handle new construction homes. "
-                "Would you like to book a call to discuss further?",
-    ))
+    mock_model.ainvoke = AsyncMock(
+        return_value=MagicMock(
+            content="Great question! Yes, we do handle new construction homes. "
+            "Would you like to book a call to discuss further?",
+        )
+    )
 
-    with patch("app.agent.nodes.meeting_booking.get_available_slots",
-               new_callable=AsyncMock) as mock_slots:
+    with patch(
+        "app.agent.nodes.meeting_booking.get_available_slots", new_callable=AsyncMock
+    ) as mock_slots:
         mock_slots.return_value = [
             {"label": "Tuesday, Jul 21 at 10:00 AM", "datetime": "2026-07-21T10:00:00"},
         ]
@@ -589,9 +620,11 @@ def test_gemini_timeout_is_configured():
     """ChatGoogleGenerativeAI must be constructed with a timeout so hanging
     Gemini calls raise an exception instead of blocking forever."""
     from unittest.mock import MagicMock, patch
+
     with patch("app.agent.graph.ChatGoogleGenerativeAI") as mock_cls:
         mock_cls.return_value = MagicMock()
         from app.agent.graph import build_graph
+
         build_graph()
     _, kwargs = mock_cls.call_args
     assert "timeout" in kwargs, "ChatGoogleGenerativeAI must have a timeout kwarg"

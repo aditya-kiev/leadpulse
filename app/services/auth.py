@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config.settings import settings
-from app.database.models import User, Organization, PasswordResetToken
+from app.database.models import User, PasswordResetToken
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +19,7 @@ def check_jwt_secret_configured() -> None:
     if settings.auth_enabled and not settings.jwt_secret_key:
         raise RuntimeError(
             "JWT_SECRET_KEY must be set when AUTH_ENABLED=true. "
-            "Generate one with: python -c \"import secrets; print(secrets.token_urlsafe(32))\""
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(32))"'
         )
 
 
@@ -98,7 +98,9 @@ async def create_user(
     await session.flush()
     local, _, domain = email.partition("@")
     masked_email = f"{local[:2]}***@{domain}" if domain else "***"
-    logger.info("Created user: id=%s email=%s role=%s org=%s", user.id, masked_email, role, organization_id)
+    logger.info(
+        "Created user: id=%s email=%s role=%s org=%s", user.id, masked_email, role, organization_id
+    )
     return user
 
 
@@ -125,9 +127,7 @@ async def get_password_reset_token(
     session: AsyncSession,
     jti: str,
 ) -> PasswordResetToken | None:
-    result = await session.execute(
-        select(PasswordResetToken).where(PasswordResetToken.jti == jti)
-    )
+    result = await session.execute(select(PasswordResetToken).where(PasswordResetToken.jti == jti))
     return result.scalar_one_or_none()
 
 

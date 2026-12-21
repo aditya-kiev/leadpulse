@@ -1,0 +1,27 @@
+name: Nightly encrypted database backup
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Encrypt and test restore
+        run: bash scripts/backup_db.sh
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: leadpulse-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backups/*.dump.gpg
+          if-no-files-found: error
+          retention-days: 90

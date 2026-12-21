@@ -233,7 +233,9 @@ def reset_demo_mint_rate_limits() -> None:
     _demomint_inmem.clear()
 
 
-def _inmem_sliding_allowed(store: dict[str, deque[float]], key: str, limit: int, window: float) -> bool:
+def _inmem_sliding_allowed(
+    store: dict[str, deque[float]], key: str, limit: int, window: float
+) -> bool:
     now = time.monotonic()
     dq = store[key]
     while dq and now - dq[0] > window:
@@ -453,7 +455,7 @@ async def authenticate_request(
 
     # 1 — JWT (dashboard users)
     if authorization and authorization.startswith("Bearer "):
-        token = authorization[len("Bearer "):]
+        token = authorization[len("Bearer ") :]
         payload = decode_token(token)
         if payload is not None and payload.get("type") == "access":
             user_id_str = payload.get("sub")
@@ -490,7 +492,7 @@ async def authenticate_request(
     raise HTTPException(
         status_code=401,
         detail="Authentication required. Provide a JWT (Authorization: Bearer "
-               "<token>), API key (X-Api-Key), or demo token (X-Demo-Token).",
+        "<token>), API key (X-Api-Key), or demo token (X-Demo-Token).",
     )
 
 
@@ -538,7 +540,7 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    token = authorization[len("Bearer "):]
+    token = authorization[len("Bearer ") :]
     payload = decode_token(token)
     if payload is None:
         raise HTTPException(
@@ -590,6 +592,7 @@ async def get_optional_tenant_id(
 
 def require_role(*roles: str):
     """Dependency factory: requires the current user to have one of the given roles."""
+
     async def role_checker(current_user: tuple = Depends(get_current_user)) -> tuple:
         _, role, _ = current_user
         if role not in roles:
@@ -598,6 +601,7 @@ def require_role(*roles: str):
                 detail=f"Requires one of these roles: {', '.join(roles)}",
             )
         return current_user
+
     return role_checker
 
 

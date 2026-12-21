@@ -2,7 +2,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from app.agent.tools.objection_detection import detect_objection, OBJECTION_TYPES
+from app.agent.tools.objection_detection import detect_objection
 
 
 @pytest.fixture

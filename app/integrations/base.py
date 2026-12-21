@@ -1,18 +1,62 @@
+from enum import StrEnum
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
 from uuid import UUID
+
+
+class DeliveryStatus(StrEnum):
+    DELIVERED = "delivered"
+    QUEUED = "queued"
+    NOT_CONFIGURED = "not_configured"
+    FAILED = "failed"
+    UNSUPPORTED = "unsupported"
 
 
 @dataclass
 class PushResult:
     success: bool
     external_id: str | None = None
-    status: str = "unknown"
+    status: DeliveryStatus = DeliveryStatus.FAILED
     error_message: str | None = None
     raw_response: dict | None = None
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    http_status: int | None = None
+
+    def __post_init__(self):
+        if self.status in ("connect_failed", "no_company_id"):
+            self.status = DeliveryStatus.NOT_CONFIGURED
+        elif self.status not in set(DeliveryStatus):
+            self.status = DeliveryStatus.FAILED
+        else:
+            self.status = DeliveryStatus(self.status)
+        if (
+            self.success
+            and self.http_status
+            and 200 <= self.http_status < 300
+            and self.external_id
+            and self.external_id.strip()
+        ):
+            self.status = DeliveryStatus.DELIVERED
+        else:
+            self.success = False
+            if self.status == DeliveryStatus.DELIVERED:
+                self.status = DeliveryStatus.FAILED
+
+    @classmethod
+    def from_response(cls, response, record_id):
+        if (
+            isinstance(record_id, bool)
+            or not isinstance(record_id, (str, int))
+            or not str(record_id).strip()
+        ):
+            return cls(False, error_message="Missing vendor record ID")
+        return cls(
+            True,
+            external_id=str(record_id),
+            http_status=response.status_code,
+            raw_response={"id": str(record_id)},
+        )
 
 
 @dataclass
@@ -32,20 +76,16 @@ class CRMIntegration(ABC):
         self._connected = False
 
     @abstractmethod
-    async def connect(self) -> bool:
-        ...
+    async def connect(self) -> bool: ...
 
     @abstractmethod
-    async def refresh_token(self) -> bool:
-        ...
+    async def refresh_token(self) -> bool: ...
 
     @abstractmethod
-    async def push_lead(self, lead_data: dict) -> PushResult:
-        ...
+    async def push_lead(self, lead_data: dict) -> PushResult: ...
 
     @abstractmethod
-    async def pull_status(self, external_id: str) -> dict | None:
-        ...
+    async def pull_status(self, external_id: str) -> dict | None: ...
 
     async def disconnect(self) -> bool:
         self._connected = False

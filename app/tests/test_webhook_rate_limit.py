@@ -94,8 +94,10 @@ async def test_anonymous_traffic_falls_back_to_ip_key(fake_redis):
 @pytest.mark.asyncio
 async def test_inmem_fallback_is_per_tenant_scope():
     """Redis down: the in-memory fallback must also be scoped per-tenant."""
-    with patch("app.services.redis.get_redis", return_value=None), \
-         patch("app.config.settings.settings.webhook_rpm_limit", 2):
+    with (
+        patch("app.services.redis.get_redis", return_value=None),
+        patch("app.config.settings.settings.webhook_rpm_limit", 2),
+    ):
         tenant_a = uuid4()
         tenant_b = uuid4()
         for _ in range(2):

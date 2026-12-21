@@ -12,7 +12,13 @@ class Settings(BaseSettings):
     redis_url: str | None = None
 
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_input_per_million: float = 0.30
+    gemini_output_per_million: float = 2.50
+    llm_provider: str = "gemini"
+    daily_message_cap: int = 500
+    daily_llm_call_cap: int = 1000
+    platform_daily_llm_call_cap: int = 2000
     gemini_temperature: float = 0.1
     gemini_timeout: float = 30.0
     gemini_rpm_limit: int = 10
@@ -35,6 +41,7 @@ class Settings(BaseSettings):
     demo_token_ttl_seconds: int = 7200
     demo_token_rpm_limit: int = 8
     webhook_rpm_limit: int = 60
+    intake_frame_origins: dict[str, list[str]] = {}
     allowed_origins: list[str] = ["*"]
 
     vertical: str = "generic"
@@ -51,6 +58,7 @@ class Settings(BaseSettings):
     calendly_api_key: str = ""
     calendly_event_type_uri: str = ""
     calendly_user_uri: str = ""
+    demo_mode: bool = False
     calendly_enabled: bool = False
 
     calendar_availability_days: int = 14
@@ -58,6 +66,11 @@ class Settings(BaseSettings):
 
     # Multi-tenancy & auth
     auth_enabled: bool = False
+    allow_public_registration: bool = False
+    max_message_length: int = 2000
+    max_body_bytes: int = 65536
+    retention_days: int = 0
+    session_rpm_limit: int = 20
     jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_access_token_ttl_minutes: int = 30

@@ -47,6 +47,7 @@ async def send_sms(to: str, body: str) -> dict:
 
     def _send():
         from twilio.rest import Client
+
         client = Client(settings.twilio_account_sid, settings.twilio_auth_token)
         return client.messages.create(
             body=body,
@@ -56,7 +57,9 @@ async def send_sms(to: str, body: str) -> dict:
 
     try:
         message = await asyncio.to_thread(_send)
-        logger.debug("sms sent: sid=%s to=%s status=%s", message.sid, _mask_phone(to), message.status)
+        logger.debug(
+            "sms sent: sid=%s to=%s status=%s", message.sid, _mask_phone(to), message.status
+        )
         return {
             "sid": message.sid,
             "status": message.status,

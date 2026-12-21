@@ -31,6 +31,7 @@ Can be run either way (no PYTHONPATH needed):
 
 Requires DATABASE_URL (or .env) and, in production, CRM_ENCRYPTION_KEY.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,7 +47,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sqlalchemy import select
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+)
 logger = logging.getLogger("onboard_client")
 
 VALID_VERTICALS = ("generic", "real_estate", "insurance")
@@ -100,7 +103,8 @@ def _widget_snippet(
     css_color = primary_color or "#4F46E5"
     brand = brand_name or "Chat with us"
     widget_key_js = repr(widget_key) if widget_key else "''"
-    return f"""<!-- LeadPulse chat widget — tenant: {tenant_slug} -->
+    return (
+        f"""<!-- LeadPulse chat widget — tenant: {tenant_slug} -->
 <script>
 (function () {{
   var API = {api_base!r};
@@ -161,67 +165,68 @@ def _widget_snippet(
       if (!r.ok) throw new Error('token endpoint HTTP ' + r.status);
       var d = await r.json();
       sessionId = d.session_id; token = d.token;
-      authHeaders = {{ 'Content-Type': 'application/json', 'X-Demo-Token': token }};""" + (
-        "\n    if (WIDGET_KEY) authHeaders['X-Widget-Key'] = WIDGET_KEY;" if widget_key else ""
-    ) + f"""
-    }} catch (err) {{
+      authHeaders = {{ 'Content-Type': 'application/json', 'X-Demo-Token': token }};"""
+        + ("\n    if (WIDGET_KEY) authHeaders['X-Widget-Key'] = WIDGET_KEY;" if widget_key else "")
+        + """
+    } catch (err) {
       console.error('[LeadPulse] start failed: ' + (err && err.message));
       bubble('agent', BACKEND_ERROR);
       return;
-    }}
-    try {{
-      var s = await fetch(API + '/webhook/start', {{
+    }
+    try {
+      var s = await fetch(API + '/webhook/start', {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify({{ session_id: sessionId, channel: 'web' }}),
-      }});
+        body: JSON.stringify({ session_id: sessionId, channel: 'web' }),
+      });
       if (!s.ok) throw new Error('start endpoint HTTP ' + s.status);
       var sd = await s.json();
       bubble('agent', sd.message || 'Hello! How can I help you today?');
-    }} catch (err) {{
+    } catch (err) {
       console.error('[LeadPulse] start failed: ' + (err && err.message));
       bubble('agent', BACKEND_ERROR);
-    }}
-  }}
-  async function send() {{
+    }
+  }
+  async function send() {
     var input = document.getElementById('lp-input');
     var text = input.value.trim();
     if (!text || sending || !sessionId) return;
     sending = true;
     input.value = '';
     bubble('lead', text);
-    try {{
-      var r = await fetch(API + '/webhook/message', {{
+    try {
+      var r = await fetch(API + '/webhook/message', {
         method: 'POST',
         headers: authHeaders,
-        body: JSON.stringify({{ session_id: sessionId, message: text, channel: 'web' }}),
-      }});
+        body: JSON.stringify({ session_id: sessionId, message: text, channel: 'web' }),
+      });
       if (!r.ok) throw new Error('message endpoint HTTP ' + r.status);
       var d = await r.json();
       bubble('agent', d.reply || 'I understand. Let me help you with that.');
-    }} catch (err) {{
+    } catch (err) {
       console.error('[LeadPulse] send failed: ' + (err && err.message));
       bubble('agent', BACKEND_ERROR);
-    }}
+    }
     sending = false;
-  }}
-  function toggle() {{
+  }
+  function toggle() {
     var p = document.getElementById('lp-panel');
     if (!p) return;
     open = !open;
     p.style.display = open ? 'flex' : 'none';
-    if (open) {{ start(); document.getElementById('lp-input').focus(); }}
-  }}
-  document.addEventListener('DOMContentLoaded', function () {{
+    if (open) { start(); document.getElementById('lp-input').focus(); }
+  }
+  document.addEventListener('DOMContentLoaded', function () {
     document.body.appendChild(btn());
     document.body.appendChild(panel());
     document.getElementById('lp-send').onclick = send;
-    document.getElementById('lp-input').onkeydown = function (e) {{
+    document.getElementById('lp-input').onkeydown = function (e) {
       if (e.key === 'Enter') send();
-    }};
-  }});
-}})();
+    };
+  });
+})();
 </script>"""
+    )
 
 
 def _setup_checklist(
@@ -244,22 +249,27 @@ def _setup_checklist(
         f"[x] Tenant slug                {slug}  (id={org['id']})",
         f"[x] Plan tier                  {org['plan_tier']}",
         f"[x] Vertical                   {vertical}",
-        f"[x] Widget key generated       tenant-bound, embedded in snippet (X-Widget-Key)",
-        f"[x] Gemini key stored          encrypted in crm_configs (tenant-scoped)",
+        "[x] Widget key generated       tenant-bound, embedded in snippet (X-Widget-Key)",
+        "[x] Gemini key stored          encrypted in crm_configs (tenant-scoped)",
     ]
     if admin_email:
         lines.append(f"[x] Dashboard admin user       {admin_email}")
         lines.append(f"    -> temporary password:     {admin_password}")
     else:
-        lines.append("[ ] Dashboard admin user       create one via /auth/register or re-run with --admin-email")
+        lines.append(
+            "[ ] Dashboard admin user       create one via /auth/register or re-run with --admin-email"
+        )
     if org.get("notification_phone"):
-        lines.append(f"[x] Hot-lead SMS target         {org['notification_phone']} (requires SMS_ENABLED=true)")
+        lines.append(
+            f"[x] Hot-lead SMS target         {org['notification_phone']} (requires SMS_ENABLED=true)"
+        )
 
     lines += [
         "",
         "1. INSTALL THE WIDGET",
         "   Paste the generated <script> snippet into the client's website just before </body>.",
-        "   Widget file: " + ("saved to disk (--widget-out)" if org.get("widget_path") else "printed above"),
+        "   Widget file: "
+        + ("saved to disk (--widget-out)" if org.get("widget_path") else "printed above"),
         f"   Widget API base: {api_base}",
         "   The widget sends X-Widget-Key on every call, so every conversation is stored",
         "   under THIS tenant automatically — no Host/CNAME setup required.",
@@ -283,7 +293,7 @@ def _setup_checklist(
         "   the dashboard and prompts.",
         "",
         "4. CRM INTEGRATION (optional)",
-        "   Add a crm_configs row for fub / kvcore / ams360 with encrypted credentials so",
+        "   Add a crm_configs row for fub / kvcore / webhook with encrypted credentials so",
         "   qualified leads are pushed automatically.",
         "",
         "5. HOT-LEAD NOTIFICATIONS (optional)",
@@ -292,8 +302,8 @@ def _setup_checklist(
         "   Email goes to the org_admin created above; SMS to the org notification_phone.",
         "",
         "6. SMOKE TEST",
-        f"   Open the widget and send: \"Hi, I'm interested in your services.\"",
-        f"   Expect an instant reply. Check /conversation/<session_id> for extracted fields.",
+        '   Open the widget and send: "Hi, I\'m interested in your services."',
+        "   Expect an instant reply. Check /conversation/<session_id> for extracted fields.",
         "",
         "DONE. Client is live — total time should be well under 15 minutes.",
         "=" * 66,
@@ -318,7 +328,9 @@ async def onboard_client(args: argparse.Namespace) -> OnboardResult:
 
         existing = await get_organization_by_slug(session, slug)
         if existing is not None:
-            raise SystemExit(f"An organization with slug '{slug}' already exists. Pass --slug to pick another.")
+            raise SystemExit(
+                f"An organization with slug '{slug}' already exists. Pass --slug to pick another."
+            )
 
         org = await create_organization(
             session,
@@ -338,19 +350,24 @@ async def onboard_client(args: argparse.Namespace) -> OnboardResult:
         await session.flush()
 
         # Per-tenant Gemini credentials (encrypted at rest via crm_configs).
-        gemini_config = encrypt_json({
-            "api_key": args.gemini_key,
-            "vertical": args.vertical,
-            "business_name": args.brand_name or args.agency,
-        }, tenant_id=org.id)
+        gemini_config = encrypt_json(
+            {
+                "api_key": args.gemini_key,
+                "vertical": args.vertical,
+                "business_name": args.brand_name or args.agency,
+            },
+            tenant_id=org.id,
+        )
         from app.database.models import CRMConfig
 
-        session.add(CRMConfig(
-            organization_id=org.id,
-            integration_type="gemini",
-            config=gemini_config,
-            is_active=True,
-        ))
+        session.add(
+            CRMConfig(
+                organization_id=org.id,
+                integration_type="gemini",
+                config=gemini_config,
+                is_active=True,
+            )
+        )
 
         admin_email = None
         admin_password = None
@@ -413,7 +430,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--agency", required=True, help="Agency / client name")
     parser.add_argument(
-        "--vertical", required=True, choices=VALID_VERTICALS,
+        "--vertical",
+        required=True,
+        choices=VALID_VERTICALS,
         help="Lead vertical used by prompts & scoring",
     )
     parser.add_argument("--gemini-key", required=True, help="Gemini API key for this tenant")
@@ -423,10 +442,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--logo-url", help="URL to the client's logo")
     parser.add_argument("--plan-tier", default="starter", help="starter | growth | pro")
     parser.add_argument("--admin-email", help="Create an org_admin dashboard user with this email")
-    parser.add_argument("--notification-phone", help="Phone number for hot-lead SMS alerts (E.164, e.g. +15550123)")
+    parser.add_argument(
+        "--notification-phone", help="Phone number for hot-lead SMS alerts (E.164, e.g. +15550123)"
+    )
     parser.add_argument("--widget-out", help="Write the widget snippet to this file")
-    parser.add_argument("--api-base", help="Public API base URL the widget should call (e.g. https://api.example.com)")
-    parser.add_argument("--app-hostname", help="Auto-provisioned subdomain base, e.g. app.leadpulse.ai")
+    parser.add_argument(
+        "--api-base",
+        help="Public API base URL the widget should call (e.g. https://api.example.com)",
+    )
+    parser.add_argument(
+        "--app-hostname", help="Auto-provisioned subdomain base, e.g. app.leadpulse.ai"
+    )
     parser.add_argument("--widget-title", help="Widget launcher text (default: 'Chat with us')")
     return parser.parse_args(argv)
 

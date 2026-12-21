@@ -12,7 +12,7 @@ from app.integrations.webhook_fallback import WebhookFallbackIntegration
 
 logger = logging.getLogger(__name__)
 
-_INTEGRATION_MAP: dict[str, type[CRMIntegration]] = {}
+_INTEGRATION_MAP: dict[str, type[CRMIntegration]] = {"webhook": WebhookFallbackIntegration}
 
 
 def register_integration(integration_type: str, cls: type[CRMIntegration]):
@@ -25,7 +25,8 @@ def get_integration_class(integration_type: str) -> type[CRMIntegration] | None:
 
 
 async def resolve_integration(
-    tenant_id: UUID, session: AsyncSession | None = None,
+    tenant_id: UUID,
+    session: AsyncSession | None = None,
 ) -> CRMIntegration:
     """Resolve the active CRM integration for a tenant.
 
@@ -47,7 +48,7 @@ async def _resolve(session: AsyncSession, tenant_id: UUID) -> CRMIntegration:
         select(CRMConfigModel)
         .where(
             CRMConfigModel.organization_id == tenant_id,
-            CRMConfigModel.is_active == True,
+            CRMConfigModel.is_active.is_(True),
             CRMConfigModel.integration_type != "gemini",
         )
         .order_by(CRMConfigModel.created_at.desc())
@@ -75,7 +76,8 @@ async def _resolve(session: AsyncSession, tenant_id: UUID) -> CRMIntegration:
     if cls is None:
         logger.warning(
             "unknown integration_type=%s for tenant=%s — using webhook fallback",
-            row.integration_type, tenant_id,
+            row.integration_type,
+            tenant_id,
         )
         return WebhookFallbackIntegration(
             tenant_id=tenant_id,

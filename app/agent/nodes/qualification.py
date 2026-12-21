@@ -73,27 +73,41 @@ def create_qualification_node(model: ChatGoogleGenerativeAI):
         )
 
         score_result = compute_lead_score(score_data)
-        logger.debug("qualification_node score=%s status=%s", score_result.score, score_result.status.value)
+        logger.debug(
+            "qualification_node score=%s status=%s", score_result.score, score_result.status.value
+        )
 
-        context = "\n".join(
-            f"{m['role']}: {m['content']}" for m in state.get("conversation_history", [])
-        ) if state.get("conversation_history") else ""
+        context = (
+            "\n".join(f"{m['role']}: {m['content']}" for m in state.get("conversation_history", []))
+            if state.get("conversation_history")
+            else ""
+        )
 
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(vertical).QUALIFICATION_SYSTEM_PROMPT.format(
-                lead_name=state.get("lead_name", "Unknown"),
-                company_name=state.get("company_name", "Unknown"),
-                industry=state.get("industry", "Unknown"),
-                budget=state.get("budget", "Unknown"),
-                timeline=state.get("timeline", "Unknown"),
-                problem_statement=state.get("problem_statement", "Unknown"),
-                lead_intent=state.get("lead_intent") or "unknown",
-            )),
-            HumanMessage(content=f"Lead context:\n{context}\n\nGenerate a qualification summary for this lead."),
-        ])
-        response_text = safe_text(response.content)
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(vertical).QUALIFICATION_SYSTEM_PROMPT.format(
+                        lead_name=state.get("lead_name", "Unknown"),
+                        company_name=state.get("company_name", "Unknown"),
+                        industry=state.get("industry", "Unknown"),
+                        budget=state.get("budget", "Unknown"),
+                        timeline=state.get("timeline", "Unknown"),
+                        problem_statement=state.get("problem_statement", "Unknown"),
+                        lead_intent=state.get("lead_intent") or "unknown",
+                    )
+                ),
+                HumanMessage(
+                    content=f"Lead context:\n{context}\n\nGenerate a qualification summary for this lead."
+                ),
+            ]
+        )
+        safe_text(response.content)
 
         return {
+            "score_breakdown": {
+                "score": score_result.score,
+                "factors": score_result.reasoning.split("; "),
+            },
             "qualification_score": score_result.score,
             "lead_status": score_result.status.value,
             "messages": [AIMessage(content=response.content)],

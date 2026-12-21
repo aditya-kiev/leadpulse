@@ -1,9 +1,10 @@
+"""Beta. Vendor acceptance has not been verified."""
+
 import logging
 from uuid import UUID
 
 import httpx
 
-from app.config.settings import settings
 from app.integrations.base import CRMIntegration, CRMConfig, PushResult
 from app.integrations.registry import register_integration
 
@@ -34,7 +35,7 @@ class FollowUpBossIntegration(CRMIntegration):
                 self._connected = True
                 return True
         except Exception as e:
-            logger.warning("FUB connect failed tenant=%s: %s", self.tenant_id, e)
+            logger.warning("FUB connect failed tenant=%s: %s", self.tenant_id, type(e).__name__)
             return False
 
     async def refresh_token(self) -> bool:
@@ -44,7 +45,11 @@ class FollowUpBossIntegration(CRMIntegration):
         if not self._connected:
             ok = await self.connect()
             if not ok:
-                return PushResult(success=False, status="connect_failed", error_message="Could not connect to FUB")
+                return PushResult(
+                    success=False,
+                    status="failed" if self._api_key else "not_configured",
+                    error_message="Could not connect to FUB",
+                )
 
         payload = self._build_payload(lead_data)
         try:
@@ -56,19 +61,19 @@ class FollowUpBossIntegration(CRMIntegration):
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                logger.info("FUB push success tenant=%s person_id=%s", self.tenant_id, data.get("id"))
-                return PushResult(
-                    success=True,
-                    external_id=str(data.get("id")),
-                    status="pushed",
-                    raw_response=data,
-                )
+                return PushResult.from_response(resp, data.get("id"))
         except httpx.HTTPStatusError as e:
-            logger.error("FUB push failed tenant=%s status=%s", self.tenant_id, e.response.status_code)
-            return PushResult(success=False, status=f"http_{e.response.status_code}", error_message=e.response.text[:500])
+            logger.error(
+                "FUB push failed tenant=%s status=%s", self.tenant_id, e.response.status_code
+            )
+            return PushResult(
+                success=False,
+                status=f"http_{e.response.status_code}",
+                error_message="Provider rejected request",
+            )
         except Exception as e:
-            logger.error("FUB push exception tenant=%s: %s", self.tenant_id, e)
-            return PushResult(success=False, status="error", error_message=str(e))
+            logger.error("FUB push exception tenant=%s: %s", self.tenant_id, type(e).__name__)
+            return PushResult(success=False, status="error", error_message=type(e).__name__)
 
     async def pull_status(self, external_id: str) -> dict | None:
         try:
@@ -80,14 +85,20 @@ class FollowUpBossIntegration(CRMIntegration):
                 resp.raise_for_status()
                 return resp.json()
         except Exception as e:
-            logger.warning("FUB pull_status failed tenant=%s id=%s: %s", self.tenant_id, external_id, e)
+            logger.warning(
+                "FUB pull_status failed tenant=%s id=%s: %s", self.tenant_id, external_id, e
+            )
             return None
 
     def _build_payload(self, lead_data: dict) -> dict:
         mapped = self._apply_field_mapping(lead_data)
         person = {
-            "firstName": mapped.get("lead_name", "").split(" ")[0] if mapped.get("lead_name") else "",
-            "lastName": " ".join(mapped.get("lead_name", "").split(" ")[1:]) if mapped.get("lead_name") and len(mapped.get("lead_name", "").split(" ")) > 1 else "",
+            "firstName": mapped.get("lead_name", "").split(" ")[0]
+            if mapped.get("lead_name")
+            else "",
+            "lastName": " ".join(mapped.get("lead_name", "").split(" ")[1:])
+            if mapped.get("lead_name") and len(mapped.get("lead_name", "").split(" ")) > 1
+            else "",
             "company": mapped.get("company_name", ""),
             "source": self._source,
             "tags": ["lead-agent", "qualified", mapped.get("lead_status", "new")],
@@ -102,6 +113,8 @@ class FollowUpBossIntegration(CRMIntegration):
         }
         if mapped.get("lead_type") == "individual":
             person.pop("company", None)
+        if mapped.get("contact_permission") and mapped.get("contact_email"):
+            person["emails"] = [{"value": mapped["contact_email"]}]
         return person
 
 

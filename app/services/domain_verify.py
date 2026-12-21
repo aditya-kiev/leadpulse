@@ -14,7 +14,6 @@ import secrets
 
 import dns.resolver
 
-from app.database.models import Organization
 
 TXT_PREFIX = "_leadpulse-verify"
 

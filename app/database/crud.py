@@ -1,10 +1,21 @@
 import logging
 from uuid import UUID
 
+from sqlalchemy.dialects.postgresql import insert
+from app.models.schemas import CallbackIn
+from app.database.models import CallbackRequest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database.models import LeadConversation, Organization, User, CRMConfig, PushLog, UsageLog, DailyOrgSummary
+from app.database.models import (
+    LeadConversation,
+    Organization,
+    User,
+    CRMConfig,
+    PushLog,
+    UsageLog,
+    DailyOrgSummary,
+)
 from app.database.session import async_session_factory
 from app.services.billing import is_billing_current
 
@@ -31,8 +42,7 @@ async def get_conversation(
 ) -> LeadConversation | None:
     logger.info("CRUD get_conversation: session_id=%s tenant_id=%s", session_id, tenant_id)
     stmt = select(LeadConversation).where(LeadConversation.session_id == session_id)
-    if tenant_id is not None:
-        stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
+    stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
     result = await session.execute(stmt)
     lead = result.scalar_one_or_none()
     logger.info("CRUD get_conversation: found=%s", lead is not None)
@@ -45,15 +55,27 @@ async def update_conversation(
     tenant_id: UUID | None = None,
     **kwargs,
 ) -> LeadConversation | None:
-    logger.info("CRUD update_conversation: session_id=%s tenant_id=%s kwargs=%s", session_id, tenant_id, list(kwargs.keys()))
+    logger.info(
+        "CRUD update_conversation: session_id=%s tenant_id=%s kwargs=%s",
+        session_id,
+        tenant_id,
+        list(kwargs.keys()),
+    )
+    if "meeting_status" in kwargs:
+        # An overlapping chat save cannot overwrite a provider confirmation.
+        from sqlalchemy import case
+
+        kwargs["meeting_status"] = case(
+            (LeadConversation.provider_event_id.is_not(None), LeadConversation.meeting_status),
+            else_=kwargs["meeting_status"],
+        )
     stmt = (
         update(LeadConversation)
         .where(LeadConversation.session_id == session_id)
         .values(**kwargs)
         .returning(LeadConversation)
     )
-    if tenant_id is not None:
-        stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
+    stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
     result = await session.execute(stmt)
     await session.commit()
     lead = result.scalar_one_or_none()
@@ -101,7 +123,7 @@ async def get_organization_by_widget_key(
     result = await session.execute(
         select(Organization).where(
             Organization.widget_key == widget_key,
-            Organization.is_active == True,
+            Organization.is_active.is_(True),
         )
     )
     org = result.scalar_one_or_none()
@@ -153,7 +175,9 @@ async def get_crm_config(
     organization_id: UUID,
     integration_type: str | None = None,
 ) -> CRMConfig | None:
-    stmt = select(CRMConfig).where(CRMConfig.organization_id == organization_id, CRMConfig.is_active == True)
+    stmt = select(CRMConfig).where(
+        CRMConfig.organization_id == organization_id, CRMConfig.is_active.is_(True)
+    )
     if integration_type:
         stmt = stmt.where(CRMConfig.integration_type == integration_type)
     result = await session.execute(stmt)
@@ -204,6 +228,7 @@ async def log_usage(
     prompt_tokens: int = 0,
     completion_tokens: int = 0,
     total_tokens: int = 0,
+    llm_calls: int = 0,
     estimated_cost: float | None = None,
 ) -> UsageLog:
     async with async_session_factory() as session:
@@ -214,6 +239,7 @@ async def log_usage(
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
             total_tokens=total_tokens,
+            llm_calls=llm_calls,
             estimated_cost=estimated_cost,
         )
         session.add(log)
@@ -296,3 +322,55 @@ async def get_push_logs(
     )
     result = await session.execute(stmt)
     return list(result.scalars().all())
+
+
+class CallbackConflict(Exception):
+    pass
+
+
+class UnknownSession(Exception):
+    pass
+
+
+async def store_callback(db: AsyncSession, tenant_id: UUID, payload: CallbackIn) -> CallbackRequest:
+    """Resolve a race using PostgreSQL's unique index. Commit belongs to the caller."""
+    if payload.session_id:
+        found = await db.scalar(
+            select(LeadConversation.id).where(
+                LeadConversation.tenant_id == tenant_id,
+                LeadConversation.session_id == payload.session_id,
+            )
+        )
+        if not found:
+            raise UnknownSession
+    values = payload.model_dump()
+    values["request_id"] = payload.identity()
+    statement = (
+        insert(CallbackRequest)
+        .values(tenant_id=tenant_id, **values)
+        .on_conflict_do_nothing(constraint="uq_callback_tenant_request")
+        .returning(CallbackRequest)
+    )
+    row = await db.scalar(statement)
+    if row is None:
+        row = (
+            await db.execute(
+                select(CallbackRequest).where(
+                    CallbackRequest.tenant_id == tenant_id,
+                    CallbackRequest.request_id == values["request_id"],
+                )
+            )
+        ).scalar_one()
+        if any(getattr(row, k) != v for k, v in values.items()):
+            raise CallbackConflict
+    return row
+
+
+async def conversation_usage(db, tenant_id, session_id):
+    from sqlalchemy import func
+
+    columns = ("llm_calls", "prompt_tokens", "completion_tokens", "total_tokens", "estimated_cost")
+    stmt = select(
+        *(func.coalesce(func.sum(getattr(UsageLog, name)), 0).label(name) for name in columns)
+    ).where(UsageLog.organization_id == tenant_id, UsageLog.session_id == session_id)
+    return dict((await db.execute(stmt)).mappings().one())

@@ -1,4 +1,4 @@
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
 import pytest
@@ -9,7 +9,7 @@ from app.main import app
 
 
 @pytest.fixture
-async def client():
+async def client(webhook_db):
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as ac:
         yield ac
@@ -79,9 +79,7 @@ async def test_webhook_message_skips_auth_when_no_key_configured(client):
                 "next_action": None,
             }
             payload = {"session_id": "test-session", "message": "Hello"}
-            response = await client.post(
-                "/webhook/message", json=payload
-            )
+            response = await client.post("/webhook/message", json=payload)
             assert response.status_code == 200
 
 
@@ -176,8 +174,10 @@ async def test_demo_token_rejected_when_expired(client):
 @pytest.mark.asyncio
 async def test_demo_token_rate_limited_per_ip(client, fake_redis):
     """POST /demo/token should return 429 after exceeding the per-IP rate limit."""
-    with patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"), \
-         patch("app.config.settings.settings.demo_token_mint_rpm_limit", 1):
+    with (
+        patch("app.config.settings.settings.demo_token_secret", "test-secret-32-chars-long!!"),
+        patch("app.config.settings.settings.demo_token_mint_rpm_limit", 1),
+    ):
         assert (await client.post("/demo/token")).status_code == 200
         response = await client.post("/demo/token")
         assert response.status_code == 429

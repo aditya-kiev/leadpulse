@@ -12,3 +12,6 @@ venv/
 .DS_Store
 dist/
 build/
+docs/eval/results/
+backups/
+docs/receipts/

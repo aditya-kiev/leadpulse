@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from app.integrations.base import CRMIntegration, CRMConfig, PushResult
+from app.integrations.base import CRMConfig, PushResult
 from app.integrations.encryption import encrypt_json, decrypt_json, check_production_encryption_key
-from app.integrations.registry import register_integration, get_integration_class, resolve_integration
+from app.integrations.registry import get_integration_class, resolve_integration
 from app.integrations.retry import retry_with_backoff
 from app.integrations.webhook_fallback import WebhookFallbackIntegration
 
@@ -16,11 +16,12 @@ TENANT_ID = uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
 
 # ── CRMConfig / PushResult ────────────────────────────────────────────────
 
+
 def test_push_result_defaults():
     r = PushResult(success=True)
-    assert r.success
+    assert not r.success
     assert r.external_id is None
-    assert r.status == "unknown"
+    assert r.status == "failed"
     assert r.error_message is None
     assert r.raw_response is None
     assert r.timestamp is not None
@@ -36,9 +37,13 @@ def test_crm_config_dataclass():
 
 # ── Encryption ────────────────────────────────────────────────────────────
 
+
 def test_encrypt_decrypt_round_trip():
     data = {"api_key": "super-secret-123", "source": "test", "nested": {"inner": 42}}
-    with patch("app.config.settings.settings.crm_encryption_key", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
+    with patch(
+        "app.config.settings.settings.crm_encryption_key",
+        "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+    ):
         encrypted = encrypt_json(data)
         decrypted = decrypt_json(encrypted)
         assert decrypted == data
@@ -54,9 +59,12 @@ def test_encrypt_decrypt_no_key_raises():
 def test_encrypt_malicious_payload_is_inert_with_key():
     malicious = {
         "api_key": "__import__('os').system('id')",
-        "nested": "eval('__import__(\"os\").system(\"id\")')",
+        "nested": 'eval(\'__import__("os").system("id")\')',
     }
-    with patch("app.config.settings.settings.crm_encryption_key", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
+    with patch(
+        "app.config.settings.settings.crm_encryption_key",
+        "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+    ):
         encrypted = encrypt_json(malicious)
         decrypted = decrypt_json(encrypted)
         assert decrypted == malicious
@@ -67,7 +75,7 @@ def test_encrypt_malicious_payload_is_inert_with_key():
 def test_encrypt_no_key_never_base64_encodes():
     malicious = {
         "api_key": "__import__('os').system('id')",
-        "nested": "eval('__import__(\"os\").system(\"id\")')",
+        "nested": 'eval(\'__import__("os").system("id")\')',
     }
     with patch("app.config.settings.settings.crm_encryption_key", ""):
         with pytest.raises(RuntimeError):
@@ -80,38 +88,52 @@ def test_encrypt_decrypt_binary_safe_values():
         "secret": "abc123+/=",
         "url": "https://api.example.com/v1?key=val&other=1",
     }
-    with patch("app.config.settings.settings.crm_encryption_key", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
+    with patch(
+        "app.config.settings.settings.crm_encryption_key",
+        "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+    ):
         encrypted = encrypt_json(data)
         decrypted = decrypt_json(encrypted)
         assert decrypted == data
 
 
 def test_production_raises_without_key():
-    with patch("app.config.settings.settings.environment", "production"), \
-         patch("app.config.settings.settings.crm_encryption_key", ""):
+    with (
+        patch("app.config.settings.settings.environment", "production"),
+        patch("app.config.settings.settings.crm_encryption_key", ""),
+    ):
         with pytest.raises(RuntimeError, match="CRM_ENCRYPTION_KEY must be set"):
             check_production_encryption_key()
 
 
 def test_production_allows_with_key():
-    with patch("app.config.settings.settings.environment", "production"), \
-         patch("app.config.settings.settings.crm_encryption_key", "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
+    with (
+        patch("app.config.settings.settings.environment", "production"),
+        patch(
+            "app.config.settings.settings.crm_encryption_key",
+            "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+        ),
+    ):
         check_production_encryption_key()
 
 
 def test_auth_enabled_requires_key():
     """AUTH_ENABLED=true with no CRM_ENCRYPTION_KEY must fail fast."""
-    with patch("app.config.settings.settings.environment", "development"), \
-         patch("app.config.settings.settings.auth_enabled", True), \
-         patch("app.config.settings.settings.crm_encryption_key", ""):
+    with (
+        patch("app.config.settings.settings.environment", "development"),
+        patch("app.config.settings.settings.auth_enabled", True),
+        patch("app.config.settings.settings.crm_encryption_key", ""),
+    ):
         with pytest.raises(RuntimeError, match="CRM_ENCRYPTION_KEY must be set"):
             check_production_encryption_key()
 
 
 def test_development_no_key_raises_on_encrypt():
     """Even in dev, encrypt_json must never silently base64-encode."""
-    with patch("app.config.settings.settings.environment", "development"), \
-         patch("app.config.settings.settings.crm_encryption_key", ""):
+    with (
+        patch("app.config.settings.settings.environment", "development"),
+        patch("app.config.settings.settings.crm_encryption_key", ""),
+    ):
         with pytest.raises(RuntimeError, match="CRM_ENCRYPTION_KEY must be configured"):
             encrypt_json({"api_key": "test"})
 
@@ -164,37 +186,47 @@ async def test_stored_crm_config_is_not_base64_json(pg_session_factory):
             session.add(org)
             await session.flush()
             org_id = org.id
-            with patch("app.config.settings.settings.crm_encryption_key",
-                       "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
-                session.add(CRMConfig(
-                    organization_id=org.id,
-                    integration_type="gemini",
-                    config=encrypt_json({"api_key": "sekret", "vertical": "real_estate"}, tenant_id=org.id),
-                    is_active=True,
-                ))
+            with patch(
+                "app.config.settings.settings.crm_encryption_key",
+                "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+            ):
+                session.add(
+                    CRMConfig(
+                        organization_id=org.id,
+                        integration_type="gemini",
+                        config=encrypt_json(
+                            {"api_key": "sekret", "vertical": "real_estate"}, tenant_id=org.id
+                        ),
+                        is_active=True,
+                    )
+                )
             await session.commit()
 
         async with pg_session_factory() as session:
-            row = (await session.execute(
-                select(CRMConfig).where(CRMConfig.organization_id == org_id)
-            )).scalar_one_or_none()
+            row = (
+                await session.execute(select(CRMConfig).where(CRMConfig.organization_id == org_id))
+            ).scalar_one_or_none()
             assert row is not None
             stored = row.config
             assert isinstance(stored, str)
-            with patch("app.config.settings.settings.crm_encryption_key",
-                       "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE="):
+            with patch(
+                "app.config.settings.settings.crm_encryption_key",
+                "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=",
+            ):
                 assert decrypt_json(stored, tenant_id=org_id) == {
                     "api_key": "sekret",
                     "vertical": "real_estate",
                 }
             try:
+                import base64
                 import json as _json
+
                 decoded = _json.loads(base64.b64decode(stored))
                 pytest.fail(
                     f"stored config decoded as base64 JSON (reversible plaintext!): {decoded}"
                 )
-            except Exception:
-                pass  # expected: not base64-encoded JSON
+            except ValueError:
+                pass  # invalid base64 or JSON
     finally:
         async with pg_session_factory() as session:
             if org_id:
@@ -205,29 +237,37 @@ async def test_stored_crm_config_is_not_base64_json(pg_session_factory):
 
 # ── Webhook Fallback ──────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_webhook_fallback_connect():
-    integration = WebhookFallbackIntegration(TENANT_ID, CRMConfig(integration_type="webhook", credentials={}))
-    assert await integration.connect() is True
+    integration = WebhookFallbackIntegration(
+        TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
+    )
+    assert await integration.connect() is False
 
 
 @pytest.mark.asyncio
 async def test_webhook_fallback_push_lead():
-    integration = WebhookFallbackIntegration(TENANT_ID, CRMConfig(integration_type="webhook", credentials={}))
+    integration = WebhookFallbackIntegration(
+        TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
+    )
     result = await integration.push_lead({"lead_name": "Test"})
-    assert result.success is True
-    assert result.status == "logged"
+    assert result.success is False
+    assert result.status == "not_configured"
     assert result.external_id is None
 
 
 @pytest.mark.asyncio
 async def test_webhook_fallback_pull_status():
-    integration = WebhookFallbackIntegration(TENANT_ID, CRMConfig(integration_type="webhook", credentials={}))
+    integration = WebhookFallbackIntegration(
+        TENANT_ID, CRMConfig(integration_type="webhook", credentials={})
+    )
     result = await integration.pull_status("some-id")
-    assert result == {"external_id": "some-id", "status": "unknown"}
+    assert result == {"external_id": "some-id", "status": "unsupported"}
 
 
 # ── Registry ──────────────────────────────────────────────────────────────
+
 
 def test_register_and_resolve():
     cls = get_integration_class("fub")
@@ -278,8 +318,10 @@ async def test_resolve_integration_with_fub_config():
         mock_session.execute.return_value = mock_result
         yield mock_session
 
-    with patch("app.integrations.registry.async_session_factory", side_effect=mock_session_factory), \
-         patch("app.integrations.registry.decrypt_json", return_value={"api_key": "fub-key"}):
+    with (
+        patch("app.integrations.registry.async_session_factory", side_effect=mock_session_factory),
+        patch("app.integrations.registry.decrypt_json", return_value={"api_key": "fub-key"}),
+    ):
         integration = await resolve_integration(TENANT_ID)
         assert integration.integration_type == "fub"
 
@@ -308,20 +350,24 @@ async def test_resolve_integration_gemini_plus_fub_returns_fub(pg_session_factor
             await session.flush()
             org_id = org.id
             with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
-                session.add_all([
-                    CRMConfig(
-                        organization_id=org.id,
-                        integration_type="gemini",
-                        config=encrypt_json({"api_key": "gem-key", "vertical": "real_estate"}, tenant_id=org.id),
-                        is_active=True,
-                    ),
-                    CRMConfig(
-                        organization_id=org.id,
-                        integration_type="fub",
-                        config=encrypt_json({"api_key": "fub-key"}, tenant_id=org.id),
-                        is_active=True,
-                    ),
-                ])
+                session.add_all(
+                    [
+                        CRMConfig(
+                            organization_id=org.id,
+                            integration_type="gemini",
+                            config=encrypt_json(
+                                {"api_key": "gem-key", "vertical": "real_estate"}, tenant_id=org.id
+                            ),
+                            is_active=True,
+                        ),
+                        CRMConfig(
+                            organization_id=org.id,
+                            integration_type="fub",
+                            config=encrypt_json({"api_key": "fub-key"}, tenant_id=org.id),
+                            is_active=True,
+                        ),
+                    ]
+                )
             await session.commit()
 
         with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
@@ -351,12 +397,14 @@ async def test_resolve_integration_only_gemini_falls_back_to_webhook(pg_session_
             await session.flush()
             org_id = org.id
             with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
-                session.add(CRMConfig(
-                    organization_id=org.id,
-                    integration_type="gemini",
-                    config=encrypt_json({"api_key": "gem-key"}, tenant_id=org.id),
-                    is_active=True,
-                ))
+                session.add(
+                    CRMConfig(
+                        organization_id=org.id,
+                        integration_type="gemini",
+                        config=encrypt_json({"api_key": "gem-key"}, tenant_id=org.id),
+                        is_active=True,
+                    )
+                )
             await session.commit()
 
         with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
@@ -387,32 +435,36 @@ async def test_resolve_integration_two_crm_rows_picks_most_recent(pg_session_fac
             await session.flush()
             org_id = org.id
             with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
-                session.add_all([
-                    CRMConfig(
-                        organization_id=org.id,
-                        integration_type="kvcore",
-                        config=encrypt_json({"api_key": "old-key"}, tenant_id=org.id),
-                        is_active=True,
-                    ),
-                    CRMConfig(
-                        organization_id=org.id,
-                        integration_type="fub",
-                        config=encrypt_json({"api_key": "new-key"}, tenant_id=org.id),
-                        is_active=True,
-                    ),
-                ])
+                session.add_all(
+                    [
+                        CRMConfig(
+                            organization_id=org.id,
+                            integration_type="kvcore",
+                            config=encrypt_json({"api_key": "old-key"}, tenant_id=org.id),
+                            is_active=True,
+                        ),
+                        CRMConfig(
+                            organization_id=org.id,
+                            integration_type="fub",
+                            config=encrypt_json({"api_key": "new-key"}, tenant_id=org.id),
+                            is_active=True,
+                        ),
+                    ]
+                )
             await session.commit()
 
         # Force distinct created_at so ordering is deterministic (fub newest).
         async with pg_session_factory() as session:
-            await session.execute(sa_update(CRMConfig)
-                                  .where(CRMConfig.integration_type == "kvcore",
-                                         CRMConfig.organization_id == org_id)
-                                  .values(created_at=datetime(2024, 1, 1)))
-            await session.execute(sa_update(CRMConfig)
-                                  .where(CRMConfig.integration_type == "fub",
-                                         CRMConfig.organization_id == org_id)
-                                  .values(created_at=datetime(2024, 1, 2)))
+            await session.execute(
+                sa_update(CRMConfig)
+                .where(CRMConfig.integration_type == "kvcore", CRMConfig.organization_id == org_id)
+                .values(created_at=datetime(2024, 1, 1))
+            )
+            await session.execute(
+                sa_update(CRMConfig)
+                .where(CRMConfig.integration_type == "fub", CRMConfig.organization_id == org_id)
+                .values(created_at=datetime(2024, 1, 2))
+            )
             await session.commit()
 
         with patch("app.config.settings.settings.crm_encryption_key", _ENCRYPTION_KEY):
@@ -428,6 +480,7 @@ async def test_resolve_integration_two_crm_rows_picks_most_recent(pg_session_fac
 
 
 # ── Retry ─────────────────────────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_retry_success_first_try():
@@ -463,6 +516,7 @@ async def test_retry_exhausted():
 
 # ── Field Mapping ─────────────────────────────────────────────────────────
 
+
 def test_field_mapping_no_mapping():
     cfg = CRMConfig(integration_type="test", credentials={})
     integration = WebhookFallbackIntegration(TENANT_ID, cfg)
@@ -471,17 +525,25 @@ def test_field_mapping_no_mapping():
 
 
 def test_field_mapping_with_mapping():
-    cfg = CRMConfig(integration_type="test", credentials={}, field_mapping={"lead_name": "fullName", "budget": "price"})
+    cfg = CRMConfig(
+        integration_type="test",
+        credentials={},
+        field_mapping={"lead_name": "fullName", "budget": "price"},
+    )
     integration = WebhookFallbackIntegration(TENANT_ID, cfg)
-    result = integration._apply_field_mapping({"lead_name": "Alice", "budget": 100, "industry": "tech"})
+    result = integration._apply_field_mapping(
+        {"lead_name": "Alice", "budget": 100, "industry": "tech"}
+    )
     assert result == {"fullName": "Alice", "price": 100}
 
 
 # ── FUB Integration ───────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_fub_connect_missing_api_key():
     from app.integrations.fub import FollowUpBossIntegration
+
     cfg = CRMConfig(integration_type="fub", credentials={})
     integration = FollowUpBossIntegration(TENANT_ID, cfg)
     result = await integration.connect()
@@ -491,18 +553,22 @@ async def test_fub_connect_missing_api_key():
 @pytest.mark.asyncio
 async def test_fub_push_fallback_to_webhook():
     from app.integrations.fub import FollowUpBossIntegration
+
     cfg = CRMConfig(integration_type="fub", credentials={"api_key": "test"})
     integration = FollowUpBossIntegration(TENANT_ID, cfg)
-    result = await integration.push_lead({"lead_name": "Test"})
+    with patch.object(integration, "connect", new=AsyncMock(return_value=False)):
+        result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "connect_failed"
+    assert result.status == "failed"
 
 
 # ── kvCORE Integration ────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_kvcore_connect_no_credentials():
     from app.integrations.kvcore import KVCoreIntegration
+
     cfg = CRMConfig(integration_type="kvcore", credentials={})
     integration = KVCoreIntegration(TENANT_ID, cfg)
     result = await integration.connect()
@@ -512,19 +578,25 @@ async def test_kvcore_connect_no_credentials():
 @pytest.mark.asyncio
 async def test_kvcore_push_no_company_id():
     from app.integrations.kvcore import KVCoreIntegration
-    cfg = CRMConfig(integration_type="kvcore", credentials={"api_key": "k", "api_secret": "s", "access_token": "tok"})
+
+    cfg = CRMConfig(
+        integration_type="kvcore",
+        credentials={"api_key": "k", "api_secret": "s", "access_token": "tok"},
+    )
     integration = KVCoreIntegration(TENANT_ID, cfg)
     assert await integration.connect() is True
     result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "no_company_id"
+    assert result.status == "not_configured"
 
 
 # ── AMS360 Integration ────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_ams360_connect_missing_credentials():
     from app.integrations.ams360 import AMS360Integration
+
     cfg = CRMConfig(integration_type="ams360", credentials={})
     integration = AMS360Integration(TENANT_ID, cfg)
     result = await integration.connect()
@@ -534,8 +606,9 @@ async def test_ams360_connect_missing_credentials():
 @pytest.mark.asyncio
 async def test_ams360_push_without_connect():
     from app.integrations.ams360 import AMS360Integration
+
     cfg = CRMConfig(integration_type="ams360", credentials={"api_key": "k", "api_secret": "s"})
     integration = AMS360Integration(TENANT_ID, cfg)
     result = await integration.push_lead({"lead_name": "Test"})
     assert result.success is False
-    assert result.status == "connect_failed"
+    assert result.status == "unsupported"

@@ -187,9 +187,7 @@ async def test_load_state_cache_hit_never_crosses_tenants(pg_session_factory):
 
         with patch("app.services.memory.async_session_factory", pg_session_factory):
             leaked = await memory_service.load_state(sid, tenant_id=TENANT_B)
-        assert leaked is None, (
-            f"CROSS-TENANT LEAK: tenant B got tenant A's cached state {leaked}"
-        )
+        assert leaked is None, f"CROSS-TENANT LEAK: tenant B got tenant A's cached state {leaked}"
 
         with patch("app.services.memory.async_session_factory", pg_session_factory):
             own = await memory_service.load_state(sid, tenant_id=TENANT_A)
@@ -211,15 +209,12 @@ async def test_stale_unscoped_legacy_entry_never_served_cross_tenant(pg_session_
     r = await redis_mod.get_redis()
     assert r is not None, "these tests require REAL Redis"
     try:
-        await r.setex(
-            f"session:{sid}", 300, json.dumps(_pii_state(marker_a), default=str)
-        )
+        await r.setex(f"session:{sid}", 300, json.dumps(_pii_state(marker_a), default=str))
 
         with patch("app.services.memory.async_session_factory", pg_session_factory):
             leaked = await memory_service.load_state(sid, tenant_id=TENANT_B)
         assert leaked is None, (
-            f"CROSS-TENANT LEAK: stale unscoped cache entry handed to "
-            f"tenant B: {leaked}"
+            f"CROSS-TENANT LEAK: stale unscoped cache entry handed to tenant B: {leaked}"
         )
 
         # ...and no real tenant can read the legacy bucket either.
@@ -277,14 +272,28 @@ async def test_webhook_attack_widget_key_cannot_read_foreign_cached_session(
     try:
         async with pg_session_factory() as session:
             org_a = Organization(
-                name="Attack Org A", slug=slug_a, brand_name="Org A", logo_url="",
-                primary_color="#000000", custom_domain="", custom_domain_status="unverified",
-                tls_status="none", domain_verification_token=None, widget_key=wk_a,
+                name="Attack Org A",
+                slug=slug_a,
+                brand_name="Org A",
+                logo_url="",
+                primary_color="#000000",
+                custom_domain="",
+                custom_domain_status="unverified",
+                tls_status="none",
+                domain_verification_token=None,
+                widget_key=wk_a,
             )
             org_b = Organization(
-                name="Attack Org B", slug=slug_b, brand_name="Org B", logo_url="",
-                primary_color="#111111", custom_domain="", custom_domain_status="unverified",
-                tls_status="none", domain_verification_token=None, widget_key=wk_b,
+                name="Attack Org B",
+                slug=slug_b,
+                brand_name="Org B",
+                logo_url="",
+                primary_color="#111111",
+                custom_domain="",
+                custom_domain_status="unverified",
+                tls_status="none",
+                domain_verification_token=None,
+                widget_key=wk_b,
             )
             session.add_all([org_a, org_b])
             await session.flush()
@@ -295,12 +304,14 @@ async def test_webhook_attack_widget_key_cannot_read_foreign_cached_session(
         # proves the boundary on the CACHE-HIT path specifically).
         await cache_session_state(sid, _pii_state(marker_a), tenant_id=org_a_id)
 
-        with patch.object(memory_service, "load_state", spying_load), \
-             patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=fake_model), \
-             patch.object(graph_mod, "RetryingGeminiModel", side_effect=lambda model, **kw: model), \
-             patch("app.database.session.async_session_factory", pg_session_factory), \
-             patch("app.services.memory.async_session_factory", pg_session_factory), \
-             patch("app.config.settings.settings.webhook_rpm_limit", 0):
+        with (
+            patch.object(memory_service, "load_state", spying_load),
+            patch.object(graph_mod, "ChatGoogleGenerativeAI", side_effect=fake_model),
+            patch.object(graph_mod, "RetryingGeminiModel", side_effect=lambda model, **kw: model),
+            patch("app.database.session.async_session_factory", pg_session_factory),
+            patch("app.services.memory.async_session_factory", pg_session_factory),
+            patch("app.config.settings.settings.webhook_rpm_limit", 0),
+        ):
             resp = await client.post(
                 "/webhook/message",
                 json={"session_id": sid, "message": "Hi there!"},
@@ -324,19 +335,21 @@ async def test_webhook_attack_widget_key_cannot_read_foreign_cached_session(
                 continue
             blob = str(result)
             for pii in _markers(marker_a):
-                assert pii not in blob, (
-                    f"load_state handed tenant A's state to tenant B: {blob}"
-                )
+                assert pii not in blob, f"load_state handed tenant A's state to tenant B: {blob}"
     finally:
         await _purge_session_keys(sid)
         async with pg_session_factory() as session:
             if org_a_id or org_b_id:
                 if org_a_id:
-                    await session.execute(sa_text(
-                        "DELETE FROM lead_conversations WHERE tenant_id = :t"), {"t": org_a_id})
+                    await session.execute(
+                        sa_text("DELETE FROM lead_conversations WHERE tenant_id = :t"),
+                        {"t": org_a_id},
+                    )
                     await session.execute(delete(Organization).where(Organization.id == org_a_id))
                 if org_b_id:
-                    await session.execute(sa_text(
-                        "DELETE FROM lead_conversations WHERE tenant_id = :t"), {"t": org_b_id})
+                    await session.execute(
+                        sa_text("DELETE FROM lead_conversations WHERE tenant_id = :t"),
+                        {"t": org_b_id},
+                    )
                     await session.execute(delete(Organization).where(Organization.id == org_b_id))
                 await session.commit()

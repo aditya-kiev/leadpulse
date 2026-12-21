@@ -102,7 +102,9 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
 
         logger.info(
             "NODE info_collection ENTERED: session=%s lead_type=%s user_msg=%s",
-            state.get("session_id"), lead_type, log_fingerprint(user_message),
+            state.get("session_id"),
+            lead_type,
+            log_fingerprint(user_message),
         )
 
         conv_text = "\n".join(
@@ -155,10 +157,16 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
             prompt_kwargs["missing_fields"] = [first_missing]
 
         vertical = state.get("vertical") or _settings.vertical
-        response = await model.ainvoke([
-            SystemMessage(content=get_prompts(vertical).COMBINED_INFO_COLLECTION_PROMPT.format(**prompt_kwargs)),
-            HumanMessage(content=user_message),
-        ])
+        response = await model.ainvoke(
+            [
+                SystemMessage(
+                    content=get_prompts(vertical).COMBINED_INFO_COLLECTION_PROMPT.format(
+                        **prompt_kwargs
+                    )
+                ),
+                HumanMessage(content=user_message),
+            ]
+        )
         text = safe_text(response.content)
         logger.info("NODE info_collection: response=%s", log_fingerprint(text))
 
@@ -170,15 +178,28 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
                 val = updates.get(label) or updates.get(state_field)
                 if val is not None:
                     if state_field == "budget":
-                        val = parse_budget(val)
+                        val, original = normalize_budget(val, user_message, vertical)
+                        if val is not None:
+                            updates_dict["budget_original"] = original
                     updates_dict[state_field] = val
 
         new_merged = {**merged, **updates_dict}
         new_missing = _compute_missing(new_merged, lead_type)
+        if (
+            vertical == "insurance"
+            and new_missing
+            and (
+                new_missing[0] == "budget"
+                or ("budget" in new_missing and re.search(r"budget|premium", reply, re.I))
+            )
+        ):
+            reply = "What monthly premium would you be comfortable with?"
 
         logger.info(
             "NODE info_collection EXIT: updates_keys=%s missing=%s reply=%s",
-            sorted(updates_dict), new_missing, log_fingerprint(reply),
+            sorted(updates_dict),
+            new_missing,
+            log_fingerprint(reply),
         )
 
         return {
@@ -193,3 +214,123 @@ def create_info_collection_node(model: ChatGoogleGenerativeAI):
         }
 
     return info_collection_node
+
+
+# Contact turns are consumed before model construction. Never include the raw
+# turn in the history or let a generated answer stand in for explicit consent.
+_CONTACT_EMAIL = re.compile(r"[^\s<>@]+@[^\s<>@]+")
+_CONTACT_PHONE = re.compile(r"(?<!\w)\+?[0-9][0-9 ().-]{6,}[0-9](?!\w)")
+
+
+def contact_reply(state, text):
+    state["conversation_history"] = [
+        *state.get("conversation_history", []),
+        {"role": "assistant", "content": text},
+    ]
+    state["messages"] = []
+    state["next_action"] = state.get("contact_step")
+    return state
+
+
+def contact_turn(state, message):
+    from email_validator import validate_email, EmailNotValidError
+
+    if not state.get("tenant_id"):
+        return None
+    stage = state.get("contact_step")
+    clean = message.strip().lower().rstrip(".!")
+    if stage == "done":
+        return contact_reply(
+            state,
+            "Your request is already on file."
+            if state.get("contact_permission")
+            else "Please use the contact page on our website.",
+        )
+    email = _CONTACT_EMAIL.search(message)
+    phone = _CONTACT_PHONE.search(message)
+    offered = state.get("meeting_status") == "requested"
+    if not (stage or offered or "@" in message or phone):
+        return None
+    if clean in {"no", "no thanks", "no thank you", "stop", "unsubscribe", "do not book", "cancel"}:
+        state.update(
+            contact_permission=False,
+            contact_step="done",
+            contact_email=None,
+            contact_phone=None,
+            current_node="end",
+        )
+        return contact_reply(
+            state, "Understood. Please use the contact page on our website if you need help."
+        )
+    if (
+        stage == "permission"
+        and clean in {"yes", "yes please", "i agree"}
+        and state.get("contact_email")
+    ):
+        state.update(contact_permission=True, contact_step="done", current_node="end")
+        return contact_reply(state, "Thank you for agreeing to an email reply.")
+    if phone:
+        number = re.sub(r"\D", "", phone.group())
+        if len(number) == 10 and not phone.group().startswith("+"):
+            number = "1" + number
+        if re.fullmatch(r"[1-9]\d{7,14}", number):
+            state["contact_phone"] = "+" + number
+    if email:
+        try:
+            state["contact_email"] = validate_email(
+                email.group().rstrip(",.;"), check_deliverability=False
+            ).normalized
+        except EmailNotValidError:
+            state["contact_email"] = None
+    if stage == "permission" and not email:
+        state.update(
+            contact_step="done",
+            contact_permission=False,
+            contact_email=None,
+            contact_phone=None,
+            current_node="end",
+        )
+        return contact_reply(
+            state,
+            "No permission recorded. You can reach us through the contact page on our website.",
+        )
+    if state.get("contact_email"):
+        state.update(contact_step="permission", contact_permission=None)
+        business = state.get("business_name") or "the business"
+        return contact_reply(state, f"May {business}'s team email you about this? yes/no")
+    if stage == "email" or "@" in message:
+        state["contact_retries"] = state.get("contact_retries", 0) + 1
+        if state["contact_retries"] > 2:
+            state.update(
+                contact_step="done",
+                contact_permission=False,
+                contact_phone=None,
+                current_node="end",
+            )
+            return contact_reply(state, "Please use the contact page on our website instead.")
+    state["contact_step"] = "email"
+    return contact_reply(state, "What email address should the team use? You can also say no.")
+
+
+_AMOUNT = re.compile(
+    r"(?<!\w)\$?\s*\d[\d,]*(?:\.\d+)?(?:\s*[km]\b)?(?:\s*(?:per\s+year|annual(?:ly)?|yearly|monthly|/\s*(?:yr|year|month|mo)))?",
+    re.I,
+)
+_YEAR = re.compile(r"per\s+year|annual(?:ly)?|yearly|/\s*(?:yr|year)", re.I)
+
+
+def normalize_budget(raw, message, vertical):
+    amounts = list(_AMOUNT.finditer(message))
+    original = str(raw)
+    amount = parse_budget(raw)
+    for match in amounts:
+        token = match.group().strip().rstrip(",")
+        candidate = parse_budget(_YEAR.sub("", token).strip())
+        if candidate is not None and (
+            amount == candidate or _YEAR.search(token) or len(amounts) == 1 and amount is None
+        ):
+            amount, original = candidate, token
+            break
+    if vertical == "insurance" and amount is not None and _YEAR.search(message or original):
+        amount = round(amount / 12, 2)
+    return amount, original[:100]

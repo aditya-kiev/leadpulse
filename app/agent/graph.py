@@ -3,14 +3,22 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID
 
-from langchain_core.messages import HumanMessage
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from app.agent.state import AgentState, get_initial_state
-from app.agent.gemini import RetryingGeminiModel, gemini_call_counter, get_last_usage, estimate_gemini_cost
+from app.agent.gemini import (
+    RetryingGeminiModel,
+    begin_turn,
+    DailyLimit,
+    _turn,
+    _last_usage,
+    gemini_call_counter,
+    get_last_usage,
+    estimate_gemini_cost,
+)
 from app.agent.nodes.greeting import create_greeting_node
 from app.agent.nodes.info_collection import create_info_collection_node
 from app.agent.nodes.qualification import create_qualification_node
@@ -23,11 +31,19 @@ from app.agent.tools.objection_detection import detect_objection
 from app.config.settings import settings
 from app.services.memory import memory_service
 
-_ALL_NODES = frozenset({
-    "greeting", "info_collection", "qualification", "faq",
-    "objection_handling", "meeting_booking", "human_handoff",
-    "end", "handle_next",
-})
+_ALL_NODES = frozenset(
+    {
+        "greeting",
+        "info_collection",
+        "qualification",
+        "faq",
+        "objection_handling",
+        "meeting_booking",
+        "human_handoff",
+        "end",
+        "handle_next",
+    }
+)
 
 logger = logging.getLogger(__name__)
 _node_logger = logging.getLogger("graph.node")
@@ -97,9 +113,7 @@ def route_after_info_collection(state: AgentState) -> str:
 
 
 def route_after_qualification(state: AgentState) -> str:
-    _node_logger.debug(
-        "route_after_qualification: lead_status=%s", state.get("lead_status")
-    )
+    _node_logger.debug("route_after_qualification: lead_status=%s", state.get("lead_status"))
     return "handle_next"
 
 
@@ -161,9 +175,7 @@ def route_after_objection(state: AgentState) -> str:
 
 
 def route_after_meeting(state: AgentState) -> str:
-    _node_logger.debug(
-        "route_after_meeting: booking=%s", state.get("booking_confirmed")
-    )
+    _node_logger.debug("route_after_meeting: booking=%s", state.get("booking_confirmed"))
     if state.get("booking_confirmed"):
         return "end"
     return END
@@ -171,9 +183,7 @@ def route_after_meeting(state: AgentState) -> str:
 
 def create_handle_next_node(model: ChatGoogleGenerativeAI):
     async def handle_next_node(state: AgentState) -> dict:
-        user_msgs = [
-            m for m in state.get("conversation_history", []) if m.get("role") == "user"
-        ]
+        user_msgs = [m for m in state.get("conversation_history", []) if m.get("role") == "user"]
         last_user_msg = user_msgs[-1]["content"] if user_msgs else ""
         result = await detect_objection(last_user_msg, model)
         if result.has_objection:
@@ -191,12 +201,13 @@ def get_entry_point(state: AgentState) -> str:
     return "greeting"
 
 
-def build_graph(
-    api_key: str | None = None, tenant_id: UUID | None = None
-) -> CompiledStateGraph:
+def build_graph(api_key: str | None = None, tenant_id: UUID | None = None) -> CompiledStateGraph:
     logger.debug("building graph with model=%s", settings.gemini_model)
 
+    if settings.llm_provider != "gemini":
+        raise ValueError("Only the Gemini provider is implemented")
     model = ChatGoogleGenerativeAI(
+        max_retries=0,
         model=settings.gemini_model,
         temperature=settings.gemini_temperature,
         api_key=api_key or settings.gemini_api_key,
@@ -207,9 +218,7 @@ def build_graph(
     # settings.gemini_api_key — they all share ONE real Google quota, so
     # their rate-limit traffic must pool into the shared fallback bucket.
     using_platform_key = (api_key or settings.gemini_api_key) == settings.gemini_api_key
-    model = RetryingGeminiModel(
-        model, tenant_id=tenant_id, using_platform_key=using_platform_key
-    )
+    model = RetryingGeminiModel(model, tenant_id=tenant_id, using_platform_key=using_platform_key)
 
     workflow = StateGraph(AgentState)
 
@@ -314,7 +323,9 @@ def get_graph(tenant_id: UUID | None = None, api_key: str | None = None) -> Comp
     cached_key = _tenant_graph_keys.get(key)
     if key in _tenant_graphs and cached_key == api_key:
         return _tenant_graphs[key]
-    logger.debug("building per-tenant graph for tenant=%s (has own key=%s)", tenant_id, bool(api_key))
+    logger.debug(
+        "building per-tenant graph for tenant=%s (has own key=%s)", tenant_id, bool(api_key)
+    )
     graph = build_graph(api_key=api_key, tenant_id=tenant_id)
     _tenant_graphs[key] = graph
     _tenant_graph_keys[key] = api_key
@@ -353,11 +364,6 @@ async def run_agent(
     # Fix: delete the checkpoint for this thread BEFORE every call.  The graph starts
     # fresh from our Postgres-reconstituted turn_input, and within ainvoke the
     # MemorySaver still provides consistency across nodes in the same turn.
-    tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
-    graph = get_graph(tenant_id, api_key=tenant_api_key)
-    if graph.checkpointer is not None:
-        await graph.checkpointer.adelete_thread(thread_key)
-
     tenant_id_str = str(tenant_id) if tenant_id else None
     turn_input = get_initial_state(session_id, channel, tenant_id=tenant_id_str)
     turn_input["messages"] = [{"role": "user", "content": message}]
@@ -375,21 +381,85 @@ async def run_agent(
     persisted = await memory_service.load_state(session_id, tenant_id=tenant_id)
     if persisted:
         logger.debug(
-            "merged %d persisted keys for session %s tenant=%s", len(persisted), session_id, tenant_id
+            "merged %d persisted keys for session %s tenant=%s",
+            len(persisted),
+            session_id,
+            tenant_id,
         )
         for key, value in persisted.items():
             if value is not None and key in turn_input:
                 turn_input[key] = value
 
-    now = datetime.now(timezone.utc).isoformat()
-    turn_input["conversation_history"] = (
-        turn_input.get("conversation_history") or []
-    ) + [{"role": "user", "content": message, "timestamp": now}]
+    from app.agent.tools.calendar import verified_booking
 
-    result = await graph.ainvoke(turn_input, config)
+    # Older Redis entries may still contain confirmation without evidence.
+    turn_input["booking_confirmed"] = verified_booking(
+        turn_input.get("meeting_status"), turn_input.get("provider_event_id")
+    )
+    if not turn_input["booking_confirmed"]:
+        turn_input["meeting_time"] = None
+    from app.agent.nodes.info_collection import contact_turn
+
+    from app.agent.nodes.human_handoff import route_request
+
+    from app.agent.nodes.faq import safety_turn, validate_replies
+
+    start = len(turn_input.get("conversation_history") or [])
+    from app.agent.nodes.info_collection import _CONTACT_EMAIL
+
+    routing_text = _CONTACT_EMAIL.sub("", message)
+    response = (
+        safety_turn(turn_input, routing_text)
+        or route_request(turn_input, routing_text)
+        or contact_turn(turn_input, message)
+    )
+    if response is not None:
+        return validate_replies(response, start)
+    from app.agent.nodes.info_collection import contact_reply
+
+    gemini_call_counter.set(0)
+    token = _turn.set(None)
+    usage_token = _last_usage.set(None)
+    try:
+        try:
+            await begin_turn(tenant_id)
+            result = await _run_model(turn_input, tenant_id, thread_key, config, message, start)
+        except DailyLimit:
+            turn_input.update(contact_step="email")
+            result = contact_reply(
+                turn_input,
+                "Chat is unavailable. Please share your email for a staff reply or use the callback form.",
+            )
+        result["turn_usage"] = dict(get_last_usage() or {})
+        return result
+    finally:
+        usage = get_last_usage()
+        _turn.reset(token)
+        _last_usage.reset(usage_token)
+        if usage and usage.get("calls"):
+            await _record_turn(usage, tenant_id, session_id)
+
+
+async def _run_model(turn_input, tenant_id, thread_key, config, message, start):
+    from app.agent.nodes.faq import validate_replies
+
+    tenant_id_str = str(tenant_id) if tenant_id else None
+    tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
+    graph = get_graph(tenant_id, api_key=tenant_api_key)
+    if graph.checkpointer is not None:
+        await graph.checkpointer.adelete_thread(thread_key)
+
+    now = datetime.now(timezone.utc).isoformat()
+    turn_input["conversation_history"] = (turn_input.get("conversation_history") or []) + [
+        {"role": "user", "content": message, "timestamp": now}
+    ]
+
+    result = validate_replies(await graph.ainvoke(turn_input, config), start)
     result["tenant_id"] = tenant_id_str
-    gemini_calls = gemini_call_counter.get()
-    usage = get_last_usage()
+    return result
+
+
+async def _record_turn(usage, tenant_id, session_id):
     if usage:
         prompt_tokens = usage.get("prompt_token_count") or usage.get("input_tokens") or 0
         completion_tokens = usage.get("candidates_token_count") or usage.get("output_tokens") or 0
@@ -397,6 +467,7 @@ async def run_agent(
         estimated_cost = estimate_gemini_cost(prompt_tokens, completion_tokens)
         try:
             from app.database.crud import log_usage
+
             await log_usage(
                 organization_id=tenant_id,
                 session_id=session_id,
@@ -404,15 +475,8 @@ async def run_agent(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
+                llm_calls=usage["calls"],
                 estimated_cost=estimated_cost,
             )
         except Exception as log_err:
             logger.warning("usage logging failed session=%s: %s", session_id, log_err)
-
-    logger.debug(
-        "run_agent complete: lead_status=%s stage=%s gemini_calls=%s",
-        result.get("lead_status"),
-        result.get("conversation_stage"),
-        gemini_calls,
-    )
-    return result

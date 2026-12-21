@@ -116,6 +116,7 @@ def _enter_all(stack: ExitStack, patches) -> None:
 
 # ── Task 1: /auth/forgot-password ────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_forgot_password_4th_request_in_window_is_429(pg_session_factory, client):
     email = f"target-{uuid4().hex[:8]}@example.com"
@@ -138,10 +139,16 @@ async def test_forgot_password_different_email_unaffected(pg_session_factory, cl
     with ExitStack() as stack:
         _enter_all(stack, _auth_patches(pg_session_factory))
         stack.enter_context(patch("app.config.settings.settings.password_reset_rpm_limit", 1))
-        assert (await client.post("/auth/forgot-password", json={"email": email_a})).status_code == 200
-        assert (await client.post("/auth/forgot-password", json={"email": email_a})).status_code == 429
+        assert (
+            await client.post("/auth/forgot-password", json={"email": email_a})
+        ).status_code == 200
+        assert (
+            await client.post("/auth/forgot-password", json={"email": email_a})
+        ).status_code == 429
         # A different email, even at the same time, is unaffected.
-        assert (await client.post("/auth/forgot-password", json={"email": email_b})).status_code == 200
+        assert (
+            await client.post("/auth/forgot-password", json={"email": email_b})
+        ).status_code == 200
 
 
 @pytest.mark.asyncio
@@ -151,13 +158,19 @@ async def test_forgot_password_resumes_after_window_passes(pg_session_factory, c
         _enter_all(stack, _auth_patches(pg_session_factory))
         stack.enter_context(patch("app.config.settings.settings.password_reset_rpm_limit", 3))
         for _ in range(3):
-            assert (await client.post("/auth/forgot-password", json={"email": email})).status_code == 200
-        assert (await client.post("/auth/forgot-password", json={"email": email})).status_code == 429
+            assert (
+                await client.post("/auth/forgot-password", json={"email": email})
+            ).status_code == 200
+        assert (
+            await client.post("/auth/forgot-password", json={"email": email})
+        ).status_code == 429
 
         # Clear the rate-limit keys (equivalent to the 1-hour window elapsing).
         await fake_redis.flushall()
 
-        assert (await client.post("/auth/forgot-password", json={"email": email})).status_code == 200
+        assert (
+            await client.post("/auth/forgot-password", json={"email": email})
+        ).status_code == 200
 
 
 @pytest.mark.asyncio
@@ -168,13 +181,16 @@ async def test_forgot_password_redis_down_uses_inmem_fallback(pg_session_factory
         stack.enter_context(patch("app.config.settings.settings.password_reset_rpm_limit", 3))
         stack.enter_context(patch("app.services.redis.get_redis", return_value=None))
         for _ in range(3):
-            assert (await client.post("/auth/forgot-password", json={"email": email})).status_code == 200
+            assert (
+                await client.post("/auth/forgot-password", json={"email": email})
+            ).status_code == 200
         r = await client.post("/auth/forgot-password", json={"email": email})
         assert r.status_code == 429
         assert "Retry-After" in r.headers
 
 
 # ── Task 2: /auth/login ──────────────────────────────────────────────────
+
 
 @pytest.mark.asyncio
 async def test_login_same_email_ip_blocked_in_window(pg_session_factory, client):
@@ -198,10 +214,16 @@ async def test_login_different_email_on_same_ip_unaffected(pg_session_factory, c
         _enter_all(stack, _auth_patches(pg_session_factory))
         stack.enter_context(patch("app.config.settings.settings.login_rpm_limit", 1))
         # A is now exhausted for its (email, IP) key.
-        assert (await client.post("/auth/login", json={"email": email_a, "password": "x"})).status_code == 401
-        assert (await client.post("/auth/login", json={"email": email_a, "password": "x"})).status_code == 429
+        assert (
+            await client.post("/auth/login", json={"email": email_a, "password": "x"})
+        ).status_code == 401
+        assert (
+            await client.post("/auth/login", json={"email": email_a, "password": "x"})
+        ).status_code == 429
         # B on the SAME ip is unaffected.
-        assert (await client.post("/auth/login", json={"email": email_b, "password": "x"})).status_code == 401
+        assert (
+            await client.post("/auth/login", json={"email": email_b, "password": "x"})
+        ).status_code == 401
 
 
 @pytest.mark.asyncio
@@ -214,9 +236,13 @@ async def test_login_success_does_not_reset_counter(pg_session_factory, client):
             # Three successful logins consume all 3 slots; a 4th (also correct)
             # must still be blocked — success never resets the sliding window.
             for _ in range(3):
-                r = await client.post("/auth/login", json={"email": data["email"], "password": data["password"]})
+                r = await client.post(
+                    "/auth/login", json={"email": data["email"], "password": data["password"]}
+                )
                 assert r.status_code == 200, r.text
-            r = await client.post("/auth/login", json={"email": data["email"], "password": data["password"]})
+            r = await client.post(
+                "/auth/login", json={"email": data["email"], "password": data["password"]}
+            )
             assert r.status_code == 429, r.text
             assert "Retry-After" in r.headers
     finally:
@@ -231,6 +257,8 @@ async def test_login_redis_down_uses_inmem_fallback(pg_session_factory, client):
         stack.enter_context(patch("app.config.settings.settings.login_rpm_limit", 3))
         stack.enter_context(patch("app.services.redis.get_redis", return_value=None))
         for _ in range(3):
-            assert (await client.post("/auth/login", json={"email": email, "password": "x"})).status_code == 401
+            assert (
+                await client.post("/auth/login", json={"email": email, "password": "x"})
+            ).status_code == 401
         r = await client.post("/auth/login", json={"email": email, "password": "x"})
         assert r.status_code == 429

@@ -1,5 +1,9 @@
 from app.integrations.base import CRMIntegration, CRMConfig, PushResult
-from app.integrations.registry import register_integration, get_integration_class, resolve_integration
+from app.integrations.registry import (
+    register_integration,
+    get_integration_class,
+    resolve_integration,
+)
 from app.integrations.retry import retry_with_backoff
 from app.integrations.webhook_fallback import WebhookFallbackIntegration
 
