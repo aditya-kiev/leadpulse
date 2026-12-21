@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     demo_token_ttl_seconds: int = 7200
     demo_token_rpm_limit: int = 8
     webhook_rpm_limit: int = 60
+    intake_frame_origins: dict[str, list[str]] = {}
     allowed_origins: list[str] = ["*"]
 
     vertical: str = "generic"
