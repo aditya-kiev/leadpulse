@@ -391,3 +391,10 @@ async def test_billing_webhook_is_never_rate_limited(client):
                 headers={"Stripe-Signature": "t=1,v1=abc"},
             )
             assert r.status_code != 429, r.text
+
+
+@pytest.fixture(autouse=True)
+def enable_registration_for_signup_contract(monkeypatch):
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "allow_public_registration", True)

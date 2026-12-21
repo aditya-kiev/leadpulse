@@ -42,8 +42,7 @@ async def get_conversation(
 ) -> LeadConversation | None:
     logger.info("CRUD get_conversation: session_id=%s tenant_id=%s", session_id, tenant_id)
     stmt = select(LeadConversation).where(LeadConversation.session_id == session_id)
-    if tenant_id is not None:
-        stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
+    stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
     result = await session.execute(stmt)
     lead = result.scalar_one_or_none()
     logger.info("CRUD get_conversation: found=%s", lead is not None)
@@ -76,8 +75,7 @@ async def update_conversation(
         .values(**kwargs)
         .returning(LeadConversation)
     )
-    if tenant_id is not None:
-        stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
+    stmt = stmt.where(LeadConversation.tenant_id == tenant_id)
     result = await session.execute(stmt)
     await session.commit()
     lead = result.scalar_one_or_none()

@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.webhook import router as webhook_router, staff_router
@@ -68,19 +68,51 @@ check_api_key_configured()
 check_demo_token_secret_configured()
 check_allowed_origins_production()
 
+
+def production_guards():
+    if settings.environment.strip().lower() != "production":
+        return
+    if settings.environment != "production" or settings.debug or not settings.auth_enabled:
+        raise RuntimeError(
+            "Production requires ENVIRONMENT=production, authentication and debug off"
+        )
+    for field in ("jwt_secret_key", "demo_token_secret", "crm_encryption_key", "api_key"):
+        if not getattr(settings, field).strip():
+            raise RuntimeError(field.upper() + " required in production")
+    if not settings.allowed_origins or any(
+        not origin.strip() or "*" in origin for origin in settings.allowed_origins
+    ):
+        raise RuntimeError("Production requires explicit allowed origins")
+
+
+def scrub_event(event, hint):
+    safe = {
+        key: event[key]
+        for key in ("event_id", "timestamp", "environment", "level", "release", "platform")
+        if key in event
+    }
+    safe["message"] = "Application error"
+    for entry in event.get("exception", {}).get("values", []):
+        safe["exception"] = {
+            "values": [{"type": entry.get("type", "Error"), "value": "Details removed"}]
+        }
+    return safe
+
+
 _redis_client = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _redis_client
+    production_guards()
     logger.info(
         "Starting Lead Qualification Agent (vertical=%s, business_name=%s, environment=%s)...",
         settings.vertical,
         settings.business_name,
         settings.environment,
     )
-    if settings.database_url:
+    if settings.database_url and settings.environment != "production":
         try:
             await init_db()
             logger.info("Database initialized")
@@ -108,7 +140,9 @@ async def lifespan(app: FastAPI):
             sentry_sdk.init(
                 dsn=settings.sentry_dsn,
                 environment=settings.environment,
-                traces_sample_rate=0.1,
+                before_send=scrub_event,
+                send_default_pii=False,
+                traces_sample_rate=0.0,
                 profiles_sample_rate=0.0,
             )
             logger.info("Sentry initialized for environment=%s", settings.environment)
@@ -160,6 +194,14 @@ async def add_request_id(request: Request, call_next):
     request_id = str(uuid.uuid4())
     request.state.request_id = request_id
     response = await call_next(request)
+    logger.info(
+        "http_response status=%s",
+        response.status_code,
+        extra={
+            "request_id": request_id,
+            "tenant_id": str(getattr(request.state, "tenant_id", None)),
+        },
+    )
     response.headers["X-Request-ID"] = request_id
     return response
 
@@ -182,6 +224,37 @@ async def resolve_tenant_from_domain(request: Request, call_next):
     return response
 
 
+class BodyLimit:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] in ("GET", "HEAD", "OPTIONS"):
+            return await self.app(scope, receive, send)
+        body = bytearray()
+        while True:
+            packet = await receive()
+            if packet["type"] == "http.disconnect":
+                return
+            chunk = packet.get("body", b"")
+            if len(body) + len(chunk) > settings.max_body_bytes:
+                return await JSONResponse({"detail": "Body too large"}, 413)(scope, receive, send)
+            body.extend(chunk)
+            if not packet.get("more_body"):
+                break
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+app.add_middleware(BodyLimit)
 app.include_router(webhook_router)
 app.include_router(staff_router)
 app.include_router(conversation_router)
@@ -221,6 +294,7 @@ async def demo_insurance_page() -> FileResponse:
 
 @app.get("/health", response_model=HealthOut)
 async def health_check() -> HealthOut:
+    migrations = worker = False
     db_ok = False
     redis_ok = False
 
@@ -231,7 +305,14 @@ async def health_check() -> HealthOut:
         try:
             async with async_session_factory() as s:
                 await s.execute(text("SELECT 1"))
-            db_ok = True
+                db_ok = True
+                from alembic.config import Config
+                from alembic.script import ScriptDirectory
+
+                head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+                migrations = (
+                    await s.execute(text("SELECT version_num FROM alembic_version"))
+                ).scalar_one() == head
         except Exception as e:
             logger.warning("Health check: DB unavailable: %s", e)
 
@@ -240,18 +321,29 @@ async def health_check() -> HealthOut:
             from app.services.redis import is_redis_available
 
             redis_ok = await is_redis_available()
+            if redis_ok:
+                from app.services.redis import get_redis
+
+                worker = bool(await (await get_redis()).exists("crm:heartbeat"))
         except Exception:
             redis_ok = False
 
     all_ok = (db_ok if settings.database_url else True) and (
         redis_ok if settings.redis_url else True
     )
-    return HealthOut(
+    if settings.environment == "production":
+        all_ok = bool(db_ok and redis_ok and worker and migrations)
+    result = HealthOut(
+        migrations=migrations,
+        crm_worker=worker,
         status="ok" if all_ok else "degraded",
         version="1.0.0",
         database=db_ok,
         redis=redis_ok,
     )
+    if not all_ok and settings.environment == "production":
+        return JSONResponse(result.model_dump(), 503)
+    return result
 
 
 if __name__ == "__main__":

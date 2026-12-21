@@ -77,6 +77,8 @@ class ConversationHistoryOut(BaseModel):
 
 
 class HealthOut(BaseModel):
+    migrations: bool = False
+    crm_worker: bool = False
     status: str = "ok"
     version: str = "1.0.0"
     database: bool | None = None

@@ -30,6 +30,51 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/webhook", tags=["webhook"])
 
 
+def persistence_failure():
+    from fastapi.responses import JSONResponse
+
+    logger.error("state persistence failed")
+    return JSONResponse(
+        {
+            "persisted": False,
+            "state_persisted": False,
+            "reply": "We could not verify that your request was saved. Please use the team's contact page.",
+        },
+        status_code=503,
+    )
+
+
+async def check_session(sid, tenant, message=None):
+    from app.config.settings import settings
+    from app.database.session import async_session_factory
+    from app.database.models import LeadConversation
+    from app.services.redis import RedisSlidingWindowRateLimiter
+    from hashlib import sha256
+
+    if len(sid) > 255 or not sid.strip():
+        raise HTTPException(422, "Invalid session")
+    if message is not None:
+        if not message.strip() or len(message) > settings.max_message_length:
+            raise HTTPException(422, "Invalid message length")
+        key = sha256(sid.encode()).hexdigest()
+        wait = await RedisSlidingWindowRateLimiter(
+            key_prefix=f"ratelimit:session:{tenant}:{key}"
+        ).acquire(settings.session_rpm_limit, window=60)
+        if wait > 0:
+            raise HTTPException(429, "Please slow down", headers={"Retry-After": "60"})
+        if wait < 0 and settings.environment == "production":
+            raise HTTPException(503, "Rate limiter unavailable")
+    if tenant is not None:
+        async with async_session_factory() as db:
+            owner = (
+                await db.execute(
+                    select(LeadConversation.tenant_id).where(LeadConversation.session_id == sid)
+                )
+            ).first()
+            if owner and owner[0] != tenant:
+                raise HTTPException(404, "Session not found")
+
+
 def _resolve_tenant_id(request: Request) -> uuid.UUID | None:
     return getattr(request.state, "tenant_id", None)
 
@@ -43,6 +88,8 @@ async def start_conversation(
 ) -> StartConversationOut:
     session_id = payload.session_id or str(uuid.uuid4())
     tenant_id = _resolve_tenant_id(request)
+    if payload.session_id:
+        await check_session(session_id, tenant_id)
     logger.debug("start_conversation session=%s tenant_id=%s", session_id, tenant_id)
     try:
         result = await run_agent(
@@ -52,9 +99,8 @@ async def start_conversation(
         state_persisted = True
         try:
             await memory_service.save_state(session_id, result, tenant_id=tenant_id)
-        except Exception as db_err:
-            state_persisted = False
-            logger.exception("save_state failed for session %s: %s", session_id, db_err)
+        except Exception:
+            return persistence_failure()
 
         last_message = ""
         if result.get("conversation_history"):
@@ -95,6 +141,7 @@ async def handle_message(
     _rate: None = Depends(rate_limit_webhook),
 ) -> MessageOut:
     tenant_id = _resolve_tenant_id(request)
+    await check_session(payload.session_id, tenant_id, payload.message)
     logger.debug("handle_message session=%s tenant_id=%s", payload.session_id, tenant_id)
     try:
         result = await run_agent(
@@ -107,13 +154,8 @@ async def handle_message(
         state_persisted = True
         try:
             await memory_service.save_state(payload.session_id, result, tenant_id=tenant_id)
-        except Exception as db_err:
-            state_persisted = False
-            logger.exception(
-                "save_state failed for session %s: %s",
-                payload.session_id,
-                db_err,
-            )
+        except Exception:
+            return persistence_failure()
 
         last_message = ""
         if result.get("conversation_history"):
