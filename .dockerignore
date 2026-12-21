@@ -27,3 +27,4 @@ build
 **/__pycache__
 docs/eval/results
 docs/receipts
+backups/

@@ -13,3 +13,5 @@ venv/
 dist/
 build/
 docs/eval/results/
+backups/
+docs/receipts/

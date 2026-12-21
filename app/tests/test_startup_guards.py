@@ -52,7 +52,15 @@ async def test_registration_and_degraded(live_stack, monkeypatch):
     client, _, factory, redis = live_stack
     assert not settings.allow_public_registration
     body = dict(email=f"{uuid4()}@example.com", password=uuid4().hex, display_name="Example")
-    assert (await client.post("/auth/register", json=body)).status_code == 403
+    from httpx import ASGITransport, AsyncClient
+    from app.main import app
+    from ipaddress import IPv6Address
+
+    ip = str(IPv6Address(uuid4().int))
+    async with AsyncClient(
+        transport=ASGITransport(app=app, client=(ip, 1)), base_url="http://test"
+    ) as isolated:
+        assert (await isolated.post("/auth/register", json=body)).status_code == 403
     monkeypatch.setattr(settings, "environment", "production")
     response = await client.get("/health")
     assert (

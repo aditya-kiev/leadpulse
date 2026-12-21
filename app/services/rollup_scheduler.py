@@ -40,6 +40,12 @@ async def _rollup_loop() -> None:
             await remind_pending()
         except Exception:
             logger.warning("callback reminder sweep failed")
+        try:
+            from app.api.privacy import purge_expired
+
+            await purge_expired()
+        except Exception:
+            logger.warning("Retention sweep failed")
         await asyncio.sleep(seconds_until_next_utc_midnight())
 
 
