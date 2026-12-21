@@ -11,6 +11,10 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 from app.agent.state import AgentState, get_initial_state
 from app.agent.gemini import (
     RetryingGeminiModel,
+    begin_turn,
+    DailyLimit,
+    _turn,
+    _last_usage,
     gemini_call_counter,
     get_last_usage,
     estimate_gemini_cost,
@@ -200,7 +204,10 @@ def get_entry_point(state: AgentState) -> str:
 def build_graph(api_key: str | None = None, tenant_id: UUID | None = None) -> CompiledStateGraph:
     logger.debug("building graph with model=%s", settings.gemini_model)
 
+    if settings.llm_provider != "gemini":
+        raise ValueError("Only the Gemini provider is implemented")
     model = ChatGoogleGenerativeAI(
+        max_retries=0,
         model=settings.gemini_model,
         temperature=settings.gemini_temperature,
         api_key=api_key or settings.gemini_api_key,
@@ -408,6 +415,35 @@ async def run_agent(
     )
     if response is not None:
         return validate_replies(response, start)
+    from app.agent.nodes.info_collection import contact_reply
+
+    gemini_call_counter.set(0)
+    token = _turn.set(None)
+    usage_token = _last_usage.set(None)
+    try:
+        try:
+            await begin_turn(tenant_id)
+            result = await _run_model(turn_input, tenant_id, thread_key, config, message, start)
+        except DailyLimit:
+            turn_input.update(contact_step="email")
+            result = contact_reply(
+                turn_input,
+                "Chat is unavailable. Please share your email for a staff reply or use the callback form.",
+            )
+        result["turn_usage"] = dict(get_last_usage() or {})
+        return result
+    finally:
+        usage = get_last_usage()
+        _turn.reset(token)
+        _last_usage.reset(usage_token)
+        if usage and usage.get("calls"):
+            await _record_turn(usage, tenant_id, session_id)
+
+
+async def _run_model(turn_input, tenant_id, thread_key, config, message, start):
+    from app.agent.nodes.faq import validate_replies
+
+    tenant_id_str = str(tenant_id) if tenant_id else None
     tenant_api_key = await resolve_tenant_gemini_key(tenant_id)
     graph = get_graph(tenant_id, api_key=tenant_api_key)
     if graph.checkpointer is not None:
@@ -420,8 +456,10 @@ async def run_agent(
 
     result = validate_replies(await graph.ainvoke(turn_input, config), start)
     result["tenant_id"] = tenant_id_str
-    gemini_calls = gemini_call_counter.get()
-    usage = get_last_usage()
+    return result
+
+
+async def _record_turn(usage, tenant_id, session_id):
     if usage:
         prompt_tokens = usage.get("prompt_token_count") or usage.get("input_tokens") or 0
         completion_tokens = usage.get("candidates_token_count") or usage.get("output_tokens") or 0
@@ -437,15 +475,8 @@ async def run_agent(
                 prompt_tokens=prompt_tokens,
                 completion_tokens=completion_tokens,
                 total_tokens=total_tokens,
+                llm_calls=usage["calls"],
                 estimated_cost=estimated_cost,
             )
         except Exception as log_err:
             logger.warning("usage logging failed session=%s: %s", session_id, log_err)
-
-    logger.debug(
-        "run_agent complete: lead_status=%s stage=%s gemini_calls=%s",
-        result.get("lead_status"),
-        result.get("conversation_stage"),
-        gemini_calls,
-    )
-    return result

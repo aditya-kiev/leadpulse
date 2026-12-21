@@ -605,7 +605,12 @@ async def test_dashboard_page_returns_html(client):
 
 
 @pytest.mark.asyncio
-async def test_estimate_gemini_cost():
+async def test_estimate_gemini_cost(monkeypatch):
+    # Preserve the historical tariff and assertion. Current rates are tested separately.
+    from app.config.settings import settings
+
+    monkeypatch.setattr(settings, "gemini_input_per_million", 0.075)
+    monkeypatch.setattr(settings, "gemini_output_per_million", 0.30)
     from app.agent.gemini import estimate_gemini_cost
 
     cost = estimate_gemini_cost(1000, 500)
